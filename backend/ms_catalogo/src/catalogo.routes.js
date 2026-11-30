@@ -6,7 +6,7 @@ router.use(authRequired);  // todo requiere estar logueado
 
 // ---- PRODUCTOS ----
 router.get("/productos", async (_req, res) => {
-    const q = await pool.query("SELECT * FROM catalogo.productos ORDER BY id_producto");
+    const q = await pool.query("SELECT * FROM catalogo.productos WHERE estado = 'ACTIVO' ORDER BY id_producto");
     res.json(q.rows);
 });
 router.post("/productos", requireRole("ADMINISTRADOR"), async (req, res) => {
@@ -18,6 +18,34 @@ router.post("/productos", requireRole("ADMINISTRADOR"), async (req, res) => {
             [sku, nombre, id_categoria, unidad_medida, precio_lista]
         );
         res.status(201).json(q.rows[0]);
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.put("/productos/:id", requireRole("ADMINISTRADOR"), async (req, res) => {
+    const { sku, nombre, id_categoria, unidad_medida, precio_lista } = req.body || {};
+    try {
+        const q = await pool.query(
+            `UPDATE catalogo.productos
+             SET sku = COALESCE($1, sku),
+                 nombre = COALESCE($2, nombre),
+                 id_categoria = COALESCE($3, id_categoria),
+                 unidad_medida = COALESCE($4, unidad_medida),
+                 precio_lista = COALESCE($5, precio_lista)
+             WHERE id_producto = $6
+             RETURNING *`,
+            [sku, nombre, id_categoria, unidad_medida, precio_lista, req.params.id]
+        );
+        if (q.rowCount === 0) return res.status(404).json({ error: "Producto no encontrado" });
+        res.json(q.rows[0]);
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.delete("/productos/:id", requireRole("ADMINISTRADOR"), async (req, res) => {
+    try {
+        const q = await pool.query(
+            `UPDATE catalogo.productos SET estado = 'INACTIVO' WHERE id_producto = $1 RETURNING *`,
+            [req.params.id]
+        );
+        if (q.rowCount === 0) return res.status(404).json({ error: "Producto no encontrado" });
+        res.json({ ok: true, producto: q.rows[0] });
     } catch (e) { res.status(400).json({ error: e.message }); }
 });
 

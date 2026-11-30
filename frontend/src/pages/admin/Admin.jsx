@@ -65,14 +65,17 @@ export default function Admin() {
 }
 
 /* ════════════════════════════════════════════════════════════════
-   SECCIÓN: CATÁLOGO — listar + crear producto
+   SECCIÓN: CATÁLOGO — listar + crear + editar + eliminar producto
    ════════════════════════════════════════════════════════════════ */
 function SeccionCatalogo({ showToast }) {
   const [productos,   setProductos]   = useState([]);
   const [categorias,  setCategorias]  = useState([]);
   const [loading,     setLoading]     = useState(true);
   const [mostrarForm, setMostrarForm] = useState(false);
+  const [editandoId,  setEditandoId]  = useState(null);
+  const [confirmEliminarId, setConfirmEliminarId] = useState(null);
   const [guardando,   setGuardando]   = useState(false);
+  const [eliminandoId, setEliminandoId] = useState(null);
   const [form, setForm] = useState({
     sku: '', nombre: '', id_categoria: '', unidad_medida: 'UNIDAD', precio_lista: '',
   });
@@ -101,6 +104,39 @@ function SeccionCatalogo({ showToast }) {
 
   const cambiar = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  const abrirNuevo = () => {
+    setEditandoId(null);
+    setErrForm({});
+    setForm({
+      sku: '',
+      nombre: '',
+      id_categoria: categorias[0]?.id_categoria ? String(categorias[0].id_categoria) : '',
+      unidad_medida: 'UNIDAD',
+      precio_lista: '',
+    });
+    setMostrarForm(true);
+  };
+
+  const abrirEditar = (row) => {
+    setEditandoId(row.id_producto);
+    setErrForm({});
+    setForm({
+      sku: row.sku || '',
+      nombre: row.nombre || '',
+      id_categoria: row.id_categoria ? String(row.id_categoria) : '',
+      unidad_medida: row.unidad_medida || 'UNIDAD',
+      precio_lista: row.precio_lista != null ? String(row.precio_lista) : '',
+    });
+    setMostrarForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancelarForm = () => {
+    setMostrarForm(false);
+    setEditandoId(null);
+    setErrForm({});
+  };
+
   const validar = () => {
     const e = {};
     if (!form.sku.trim())         e.sku          = 'Requerido';
@@ -108,6 +144,7 @@ function SeccionCatalogo({ showToast }) {
     if (!form.precio_lista || isNaN(form.precio_lista) || Number(form.precio_lista) <= 0)
                                   e.precio_lista = 'Precio válido requerido';
     if (!form.unidad_medida.trim()) e.unidad_medida = 'Requerido';
+    if (categorias.length > 0 && !form.id_categoria) e.id_categoria = 'Selecciona una categoría';
     setErrForm(e);
     return Object.keys(e).length === 0;
   };
@@ -116,22 +153,42 @@ function SeccionCatalogo({ showToast }) {
     e.preventDefault();
     if (!validar()) return;
     setGuardando(true);
+    const payload = {
+      sku:           form.sku.trim(),
+      nombre:        form.nombre.trim(),
+      id_categoria:  form.id_categoria ? Number(form.id_categoria) : null,
+      unidad_medida: form.unidad_medida.trim(),
+      precio_lista:  Number(form.precio_lista),
+    };
     try {
-      await apiCatalogo.post('/catalogo/productos', {
-        sku:           form.sku.trim(),
-        nombre:        form.nombre.trim(),
-        id_categoria:  form.id_categoria || null,
-        unidad_medida: form.unidad_medida.trim(),
-        precio_lista:  Number(form.precio_lista),
-      });
-      showToast('✅ Producto creado');
-      setForm({ sku: '', nombre: '', id_categoria: '', unidad_medida: 'UNIDAD', precio_lista: '' });
-      setMostrarForm(false);
+      if (editandoId) {
+        await apiCatalogo.put(`/catalogo/productos/${editandoId}`, payload);
+        showToast('✅ Producto actualizado');
+      } else {
+        await apiCatalogo.post('/catalogo/productos', payload);
+        showToast('✅ Producto creado');
+      }
+      cancelarForm();
       cargar();
     } catch (err) {
       showToast('❌ ' + (err.response?.data?.error || 'Error al guardar'), 'error');
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const eliminarProducto = async (id) => {
+    setEliminandoId(id);
+    try {
+      await apiCatalogo.delete(`/catalogo/productos/${id}`);
+      showToast('🗑️ Producto eliminado');
+      setConfirmEliminarId(null);
+      if (editandoId === id) cancelarForm();
+      cargar();
+    } catch (err) {
+      showToast('❌ ' + (err.response?.data?.error || 'Error al eliminar'), 'error');
+    } finally {
+      setEliminandoId(null);
     }
   };
 
@@ -148,6 +205,52 @@ function SeccionCatalogo({ showToast }) {
         </span>
       ),
     },
+    {
+      key: 'acciones',
+      label: 'Acciones',
+      render: row => (
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <Button
+            variant="outline"
+            accent={ACCENT}
+            onClick={() => abrirEditar(row)}
+            style={{ padding: '6px 12px', fontSize: '12px' }}
+          >
+            ✏️ Editar
+          </Button>
+          {confirmEliminarId === row.id_producto ? (
+            <>
+              <Button
+                variant="small"
+                accent={colors.error}
+                disabled={eliminandoId === row.id_producto}
+                onClick={() => eliminarProducto(row.id_producto)}
+                style={{ padding: '6px 12px', fontSize: '12px' }}
+              >
+                {eliminandoId === row.id_producto ? '…' : 'Confirmar'}
+              </Button>
+              <Button
+                variant="outline"
+                accent={colors.textSecondary}
+                onClick={() => setConfirmEliminarId(null)}
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              >
+                Cancelar
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              accent={colors.error}
+              onClick={() => setConfirmEliminarId(row.id_producto)}
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+            >
+              🗑️ Eliminar
+            </Button>
+          )}
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -160,16 +263,18 @@ function SeccionCatalogo({ showToast }) {
         </div>
         <Button
           accent={ACCENT}
-          onClick={() => setMostrarForm(v => !v)}
+          onClick={() => (mostrarForm ? cancelarForm() : abrirNuevo())}
         >
           {mostrarForm ? 'Cancelar' : '+ Nuevo producto'}
         </Button>
       </div>
 
-      {/* Formulario de creación */}
+      {/* Formulario de creación / edición */}
       {mostrarForm && (
         <Card style={{ marginBottom: '24px' }} className="animate-fadeInUp">
-          <h3 style={{ ...st.secTitle, fontSize: '17px', marginBottom: '20px' }}>Nuevo producto</h3>
+          <h3 style={{ ...st.secTitle, fontSize: '17px', marginBottom: '20px' }}>
+            {editandoId ? '✏️ Editar producto' : 'Nuevo producto'}
+          </h3>
           <form onSubmit={guardar}>
             <div style={st.formGrid}>
               <Input label="SKU *"    value={form.sku}    onChange={e => cambiar('sku', e.target.value)}    error={errForm.sku}           accent={ACCENT} placeholder="Ej: PROD-001" />
@@ -181,23 +286,39 @@ function SeccionCatalogo({ showToast }) {
             {/* Categoría (select) */}
             {categorias.length > 0 && (
               <div style={{ marginBottom: '16px' }}>
-                <label style={st.label}>Categoría (opcional)</label>
+                <label style={st.label}>Categoría *</label>
                 <select
                   value={form.id_categoria}
                   onChange={e => cambiar('id_categoria', e.target.value)}
-                  style={st.select}
+                  style={{
+                    ...st.select,
+                    borderColor: errForm.id_categoria ? colors.error : colors.border,
+                    marginBottom: errForm.id_categoria ? '4px' : '16px',
+                  }}
                 >
-                  <option value="">Sin categoría</option>
+                  <option value="">Selecciona una categoría</option>
                   {categorias.map(c => (
                     <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>
                   ))}
                 </select>
+                {errForm.id_categoria && (
+                  <span style={{ fontFamily: fonts.body, fontSize: '13px', color: colors.error, display: 'block', marginBottom: '12px' }}>
+                    {errForm.id_categoria}
+                  </span>
+                )}
               </div>
             )}
 
-            <Button type="submit" accent={ACCENT} disabled={guardando} style={{ marginTop: '8px' }}>
-              {guardando ? 'Guardando…' : 'Guardar producto'}
-            </Button>
+            <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
+              <Button type="submit" accent={ACCENT} disabled={guardando}>
+                {guardando ? 'Guardando…' : editandoId ? 'Guardar cambios' : 'Guardar producto'}
+              </Button>
+              {editandoId && (
+                <Button type="button" variant="outline" accent={colors.textSecondary} onClick={cancelarForm}>
+                  Cancelar
+                </Button>
+              )}
+            </div>
           </form>
         </Card>
       )}

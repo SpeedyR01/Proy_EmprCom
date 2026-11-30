@@ -462,7 +462,7 @@ export function Table({ columns, data, accent = '#6C5CE7' }) {
                     fontWeight: col.bold ? 700 : 400,
                   }}
                 >
-                  {col.render ? col.render(row) : row[col.key]}
+                  {col.render ? col.render(row, i) : row[col.key]}
                 </td>
               ))}
             </tr>
