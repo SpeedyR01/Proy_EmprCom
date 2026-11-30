@@ -67,7 +67,7 @@ router.get("/almacenes", async (_req, res) => {
 
 // ---- PROVEEDORES (comprador gestiona) ----
 router.get("/proveedores", async (_req, res) => {
-    const q = await pool.query("SELECT * FROM catalogo.proveedores ORDER BY id_proveedor");
+    const q = await pool.query("SELECT * FROM catalogo.proveedores WHERE estado = 'ACTIVO' ORDER BY id_proveedor");
     res.json(q.rows);
 });
 router.post("/proveedores", requireRole("COMPRADOR", "ADMINISTRADOR"), async (req, res) => {
@@ -79,6 +79,34 @@ router.post("/proveedores", requireRole("COMPRADOR", "ADMINISTRADOR"), async (re
             [identificacion, razon_social, ciudad, correo, telefono]
         );
         res.status(201).json(q.rows[0]);
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.put("/proveedores/:id", requireRole("COMPRADOR", "ADMINISTRADOR"), async (req, res) => {
+    const { identificacion, razon_social, ciudad, correo, telefono } = req.body || {};
+    try {
+        const q = await pool.query(
+            `UPDATE catalogo.proveedores
+             SET identificacion = COALESCE($1, identificacion),
+                 razon_social = COALESCE($2, razon_social),
+                 ciudad = COALESCE($3, ciudad),
+                 correo = COALESCE($4, correo),
+                 telefono = COALESCE($5, telefono)
+             WHERE id_proveedor = $6
+             RETURNING *`,
+            [identificacion, razon_social, ciudad, correo, telefono, req.params.id]
+        );
+        if (q.rowCount === 0) return res.status(404).json({ error: "Proveedor no encontrado" });
+        res.json(q.rows[0]);
+    } catch (e) { res.status(400).json({ error: e.message }); }
+});
+router.delete("/proveedores/:id", requireRole("COMPRADOR", "ADMINISTRADOR"), async (req, res) => {
+    try {
+        const q = await pool.query(
+            `UPDATE catalogo.proveedores SET estado = 'INACTIVO' WHERE id_proveedor = $1 RETURNING *`,
+            [req.params.id]
+        );
+        if (q.rowCount === 0) return res.status(404).json({ error: "Proveedor no encontrado" });
+        res.json({ ok: true, proveedor: q.rows[0] });
     } catch (e) { res.status(400).json({ error: e.message }); }
 });
 

@@ -10,6 +10,25 @@ router.get("/ordenes", async (_req, res) => {
     res.json(q.rows);
 });
 
+// Cambiar estado de una orden (comprador o admin)
+router.patch("/ordenes/:id/estado", requireRole("COMPRADOR", "ADMINISTRADOR"), async (req, res) => {
+    const { estado } = req.body || {};
+    const permitidos = ["BORRADOR", "ENVIADA", "RECIBIDA", "ANULADA"];
+    if (!permitidos.includes(estado)) {
+        return res.status(400).json({ error: "Estado inválido. Usa: " + permitidos.join(", ") });
+    }
+    try {
+        const q = await pool.query(
+            `UPDATE compras.ordenes_compra SET estado = $1 WHERE id_orden_compra = $2 RETURNING *`,
+            [estado, req.params.id]
+        );
+        if (q.rowCount === 0) return res.status(404).json({ error: "Orden no encontrada" });
+        res.json(q.rows[0]);
+    } catch (e) {
+        res.status(400).json({ error: e.message });
+    }
+});
+
 // Crear orden con su detalle (transaccion)
 router.post("/ordenes", requireRole("COMPRADOR", "ADMINISTRADOR"), async (req, res) => {
     const { id_proveedor, id_almacen_destino, id_empleado, fecha_estimada, items } = req.body || {};
