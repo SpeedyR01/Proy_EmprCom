@@ -10,6 +10,24 @@ router.get("/pedidos", async (_req, res) => {
     res.json(q.rows);
 });
 
+// Listar ventas confirmadas (para devoluciones / pagos)
+router.get("/", async (_req, res) => {
+    const q = await pool.query(
+        `SELECT v.id_venta, v.id_pedido, v.fecha_venta, v.estado,
+                pv.id_cliente, pv.id_sede, pv.total_registrado
+         FROM ventas.ventas v
+         JOIN ventas.pedidos_venta pv ON pv.id_pedido = v.id_pedido
+         ORDER BY v.id_venta DESC`
+    );
+    res.json(q.rows);
+});
+
+// Listar devoluciones
+router.get("/devoluciones", async (_req, res) => {
+    const q = await pool.query("SELECT * FROM ventas.devoluciones ORDER BY id_devolucion DESC");
+    res.json(q.rows);
+});
+
 // Crear pedido + detalle + total (vendedor)
 router.post("/pedidos", requireRole("VENDEDOR", "ADMINISTRADOR"), async (req, res) => {
     const { id_sede, id_almacen, id_cliente, id_empleado, items } = req.body || {};

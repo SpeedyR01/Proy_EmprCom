@@ -119,6 +119,34 @@ router.get("/alertas/devoluciones-anomalas", async (_req, res) => {
     }
 });
 
+// Reporte: transferencias entre almacenes con incidencias (D18)
+router.get("/transferencias-consolidado", async (_req, res) => {
+    try {
+        const q = await pool.query(
+            `SELECT t.id_transferencia,
+                    ao.nombre AS almacen_origen,
+                    ad.nombre AS almacen_destino,
+                    t.estado,
+                    t.fecha_solicitud,
+                    p.nombre AS producto,
+                    dt.cantidad_enviada,
+                    dt.cantidad_recibida,
+                    (dt.cantidad_enviada - dt.cantidad_recibida) AS diferencia,
+                    CASE WHEN dt.cantidad_enviada <> dt.cantidad_recibida
+                         THEN 'INCIDENCIA' ELSE 'OK' END AS estado_item
+             FROM reportes.transferencias t
+             JOIN reportes.detalle_transferencias dt ON dt.id_transferencia = t.id_transferencia
+             JOIN reportes.productos p  ON p.id_producto = dt.id_producto
+             JOIN reportes.almacenes ao ON ao.id_almacen  = t.id_almacen_origen
+             JOIN reportes.almacenes ad ON ad.id_almacen  = t.id_almacen_destino
+             ORDER BY t.id_transferencia DESC, diferencia DESC`
+        );
+        res.json(q.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Endpoint generico: GET /reportes/:nombre
 router.get("/:nombre", async (req, res) => {
     const vista = VISTAS[req.params.nombre];

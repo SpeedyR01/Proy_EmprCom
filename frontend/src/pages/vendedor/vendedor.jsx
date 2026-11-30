@@ -1,45 +1,82 @@
-/* ─── PANEL VENDEDOR (pantalla más detallada) ─── */
-import React, { useEffect, useState } from 'react';
+/* ─── PANEL VENDEDOR — Vender · Clientes · Devoluciones ─── */
+import React, { useEffect, useState, useCallback } from 'react';
 import { apiCatalogo, apiVentas } from '../../api';
-import { useAuth } from '../../auth';
 import { colors, roles, fonts, radius, shadow } from '../../theme';
 import PanelLayout from '../../components/PanelLayout';
-import { ProductCard, CartRow, Button, Card, Toast, Skeleton } from '../../components/ui';
+import { ProductCard, CartRow, Button, Card, Input, Badge, Table, Toast, Skeleton } from '../../components/ui';
 
 const ACCENT = roles.VENDEDOR.accent;
-
-/* Emojis para productos según índice */
 const PRODUCT_EMOJIS = ['🧴', '👟', '📱', '🎧', '🧢', '🕶️', '💡', '📒', '🖊️', '🎒', '⌚', '🧤', '🧦', '🎮', '🖥️', '📦'];
+const TIPOS_DOC = ['CC', 'NIT', 'CE', 'PAS'];
+const COLOR_ESTADO_DEV = {
+  SOLICITADA: '#E08A00',
+  APROBADA: colors.success,
+  RECHAZADA: colors.error,
+};
 
 export default function Vendedor() {
-  const { auth } = useAuth();
+  const [vista, setVista] = useState('vender'); // 'vender' | 'clientes' | 'devoluciones'
   const [productos, setProductos] = useState([]);
+  const [clientes, setClientes] = useState([]);
+  const [ventasList, setVentasList] = useState([]);
+  const [devoluciones, setDevoluciones] = useState([]);
   const [carrito, setCarrito] = useState([]);
+  const [idClienteVenta, setIdClienteVenta] = useState('1');
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' });
 
-  useEffect(() => {
-    apiCatalogo
-      .get('/catalogo/productos')
-      .then((r) => {
-        const withEmoji = r.data.map((p, i) => ({
-          ...p,
-          emoji: PRODUCT_EMOJIS[i % PRODUCT_EMOJIS.length],
-        }));
-        setProductos(withEmoji);
-      })
-      .catch(() => {
-        setProductos([
+  // Form nuevo cliente
+  const [mostrarFormCli, setMostrarFormCli] = useState(false);
+  const [guardandoCli, setGuardandoCli] = useState(false);
+  const [cli, setCli] = useState({
+    tipo_documento: 'CC',
+    num_documento: '',
+    nombre_completo: '',
+    correo: '',
+    telefono: '',
+  });
+
+  // Form nueva devolución
+  const [guardandoDev, setGuardandoDev] = useState(false);
+  const [dev, setDev] = useState({
+    id_venta: '',
+    motivo: '',
+    items: [{ id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }],
+  });
+
+  const showToast = (message, type = 'success') => {
+    setToast({ visible: true, message, type });
+    setTimeout(() => setToast((t) => ({ ...t, visible: false })), 3000);
+  };
+
+  const cargar = useCallback(() => {
+    setLoading(true);
+    Promise.all([
+      apiCatalogo
+        .get('/catalogo/productos')
+        .then((r) => r.data.map((p, i) => ({ ...p, emoji: PRODUCT_EMOJIS[i % PRODUCT_EMOJIS.length] })))
+        .catch(() => [
           { id_producto: 1, nombre: 'Auriculares BT', precio_lista: 89900, emoji: '🎧' },
           { id_producto: 2, nombre: 'Termo Acero', precio_lista: 45000, emoji: '🧴' },
           { id_producto: 3, nombre: 'Mochila Urban', precio_lista: 120000, emoji: '🎒' },
-          { id_producto: 4, nombre: 'Cargador Rápido', precio_lista: 35000, emoji: '⚡' },
-          { id_producto: 5, nombre: 'Mouse Ergo', precio_lista: 67000, emoji: '🖱️' },
-          { id_producto: 6, nombre: 'Libreta A5', precio_lista: 18000, emoji: '📒' },
-        ]);
+        ]),
+      apiCatalogo.get('/catalogo/clientes').then((r) => r.data).catch(() => []),
+      apiVentas.get('/ventas').then((r) => r.data).catch(() => []),
+      apiVentas.get('/ventas/devoluciones').then((r) => r.data).catch(() => []),
+    ])
+      .then(([prods, clis, vts, devs]) => {
+        setProductos(prods);
+        setClientes(clis);
+        if (clis.length > 0 && !clis.some((c) => String(c.id_cliente) === String(idClienteVenta))) {
+          setIdClienteVenta(String(clis[0].id_cliente));
+        }
+        setVentasList(vts);
+        setDevoluciones(devs);
       })
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => { cargar(); }, [cargar]);
 
   /* ─── Carrito ─── */
   const addToCart = (product) => {
@@ -82,23 +119,84 @@ export default function Vendedor() {
       const { data: pedido } = await apiVentas.post('/ventas/pedidos', {
         id_sede: 1,
         id_almacen: 1,
-        id_cliente: 1,
+        id_cliente: Number(idClienteVenta) || 1,
         id_empleado: 4,
         items,
       });
 
-      await apiVentas.post(`/ventas/confirmar/${pedido.id_pedido}`);
+      const { data: venta } = await apiVentas.post(`/ventas/confirmar/${pedido.id_pedido}`);
 
-      showToast('🎉 Venta confirmada', 'success');
+      showToast(`🎉 Venta #${venta.id_venta} confirmada`, 'success');
       setCarrito([]);
+      cargar();
     } catch (e) {
       showToast(e.response?.data?.error || '❌ Error al crear la venta', 'error');
     }
   };
 
-  const showToast = (message, type) => {
-    setToast({ visible: true, message, type });
-    setTimeout(() => setToast((t) => ({ ...t, visible: false })), 3000);
+  /* ─── Crear cliente ─── */
+  const crearCliente = async (e) => {
+    e.preventDefault();
+    setGuardandoCli(true);
+    try {
+      await apiCatalogo.post('/catalogo/clientes', cli);
+      showToast('✅ Cliente creado', 'success');
+      setCli({ tipo_documento: 'CC', num_documento: '', nombre_completo: '', correo: '', telefono: '' });
+      setMostrarFormCli(false);
+      cargar();
+    } catch (err) {
+      showToast('❌ ' + (err.response?.data?.error || 'Error al crear cliente'), 'error');
+    } finally {
+      setGuardandoCli(false);
+    }
+  };
+
+  /* ─── Crear devolución ─── */
+  const actualizarItemDev = (idx, key, val) => {
+    setDev((prev) => ({
+      ...prev,
+      items: prev.items.map((it, i) => (i === idx ? { ...it, [key]: val } : it)),
+    }));
+  };
+
+  const crearDevolucion = async (e) => {
+    e.preventDefault();
+    if (!dev.id_venta || !dev.motivo.trim()) {
+      showToast('Completa la venta y el motivo', 'error');
+      return;
+    }
+    const itemsValidos = dev.items
+      .filter((it) => it.id_producto && Number(it.cantidad) > 0)
+      .map((it) => ({
+        id_producto: Number(it.id_producto),
+        cantidad: Number(it.cantidad),
+        condicion_producto: it.condicion_producto,
+      }));
+
+    if (itemsValidos.length === 0) {
+      showToast('Agrega al menos un producto con cantidad válida', 'error');
+      return;
+    }
+
+    setGuardandoDev(true);
+    try {
+      const { data } = await apiVentas.post('/ventas/devoluciones', {
+        id_venta: Number(dev.id_venta),
+        motivo: dev.motivo.trim(),
+        items: itemsValidos,
+      });
+      showToast(`✅ Devolución #${data.id_devolucion} solicitada`, 'success');
+      setDev({
+        id_venta: '',
+        motivo: '',
+        items: [{ id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }],
+      });
+      cargar();
+    } catch (err) {
+      showToast('❌ ' + (err.response?.data?.error || 'Error al crear devolución'), 'error');
+    } finally {
+      setGuardandoDev(false);
+    }
   };
 
   /* ─── Responsive: detect mobile ─── */
@@ -109,161 +207,415 @@ export default function Vendedor() {
     return () => window.removeEventListener('resize', handler);
   }, []);
 
+  const colClientes = [
+    { key: 'id_cliente', label: 'ID', bold: true },
+    { key: 'tipo_documento', label: 'Tipo' },
+    { key: 'num_documento', label: 'Documento' },
+    { key: 'nombre_completo', label: 'Nombre completo', bold: true },
+    { key: 'correo', label: 'Correo' },
+    { key: 'telefono', label: 'Teléfono' },
+  ];
+
+  const colDevoluciones = [
+    { key: 'id_devolucion', label: '# Dev.', bold: true },
+    { key: 'id_venta', label: '# Venta' },
+    { key: 'motivo', label: 'Motivo' },
+    {
+      key: 'fecha_solicitud',
+      label: 'Fecha',
+      render: (r) => (r.fecha_solicitud ? new Date(r.fecha_solicitud).toLocaleDateString('es-CO') : '—'),
+    },
+    {
+      key: 'estado',
+      label: 'Estado',
+      render: (r) => <Badge color={COLOR_ESTADO_DEV[r.estado] || ACCENT}>{r.estado}</Badge>,
+    },
+  ];
+
   return (
     <PanelLayout rol="VENDEDOR">
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : '1fr 360px',
-          gap: '28px',
-          alignItems: 'start',
-        }}
-      >
-        {/* ─── COLUMNA IZQUIERDA: Catálogo ─── */}
-        <div>
-          <h2
-            style={{
-              fontFamily: fonts.heading,
-              fontWeight: 600,
-              fontSize: '22px',
-              color: colors.textPrimary,
-              marginBottom: '20px',
-            }}
-          >
-            🛒 Catálogo
-          </h2>
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: '12px', marginBottom: '24px', flexWrap: 'wrap' }}>
+        <Button variant={vista === 'vender' ? 'primary' : 'outline'} accent={ACCENT} onClick={() => setVista('vender')}>
+          🛍️ Vender
+        </Button>
+        <Button variant={vista === 'clientes' ? 'primary' : 'outline'} accent={ACCENT} onClick={() => setVista('clientes')}>
+          👥 Clientes
+        </Button>
+        <Button variant={vista === 'devoluciones' ? 'primary' : 'outline'} accent={ACCENT} onClick={() => setVista('devoluciones')}>
+          ↩️ Devoluciones
+        </Button>
+      </div>
 
-          {loading ? (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(180px, 1fr))',
-                gap: '16px',
-              }}
-            >
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  style={{
-                    background: colors.card,
-                    borderRadius: radius.card,
-                    overflow: 'hidden',
-                    boxShadow: shadow.card,
-                  }}
-                >
-                  <Skeleton height="120px" borderRadius="0" />
-                  <div style={{ padding: '16px' }}>
-                    <Skeleton width="70%" height="16px" style={{ marginBottom: '8px' }} />
-                    <Skeleton width="40%" height="22px" style={{ marginBottom: '12px' }} />
-                    <Skeleton height="38px" borderRadius={radius.button} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(180px, 1fr))',
-                gap: '16px',
-              }}
-            >
-              {productos.map((p) => (
-                <ProductCard key={p.id_producto} product={p} accent={ACCENT} onAdd={addToCart} />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* ─── COLUMNA DERECHA: Carrito ─── */}
-        <div>
-          <Card style={{ position: isMobile ? 'static' : 'sticky', top: '88px' }}>
-            <h3
+      {vista === 'vender' ? (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isMobile ? '1fr' : '1fr 360px',
+            gap: '28px',
+            alignItems: 'start',
+          }}
+        >
+          {/* ─── COLUMNA IZQUIERDA: Catálogo ─── */}
+          <div>
+            <h2
               style={{
                 fontFamily: fonts.heading,
                 fontWeight: 600,
-                fontSize: '18px',
+                fontSize: '22px',
                 color: colors.textPrimary,
-                marginBottom: '16px',
+                marginBottom: '20px',
               }}
             >
-              Tu pedido
-            </h3>
+              🛒 Catálogo
+            </h2>
 
-            {carrito.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 0' }}>
-                <div style={{ fontSize: '48px', marginBottom: '12px' }}>🧺</div>
-                <p
-                  style={{
-                    fontFamily: fonts.body,
-                    color: colors.textSecondary,
-                    fontSize: '14px',
-                  }}
-                >
-                  Todavía está vacío
-                </p>
+            {loading ? (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '16px',
+                }}
+              >
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <div
+                    key={n}
+                    style={{
+                      background: colors.card,
+                      borderRadius: radius.card,
+                      overflow: 'hidden',
+                      boxShadow: shadow.card,
+                    }}
+                  >
+                    <Skeleton height="120px" borderRadius="0" />
+                    <div style={{ padding: '16px' }}>
+                      <Skeleton width="70%" height="16px" style={{ marginBottom: '8px' }} />
+                      <Skeleton width="40%" height="22px" style={{ marginBottom: '12px' }} />
+                      <Skeleton height="38px" borderRadius={radius.button} />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : (
-              <>
-                <div style={{ maxHeight: '340px', overflowY: 'auto', marginBottom: '16px' }}>
-                  {carrito.map((item) => (
-                    <CartRow
-                      key={item.id_producto}
-                      item={item}
-                      accent={ACCENT}
-                      onIncrease={() => increase(item.id_producto)}
-                      onDecrease={() => decrease(item.id_producto)}
-                    />
-                  ))}
-                </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isMobile ? 'repeat(2, 1fr)' : 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '16px',
+                }}
+              >
+                {productos.map((p) => (
+                  <ProductCard key={p.id_producto} product={p} accent={ACCENT} onAdd={addToCart} />
+                ))}
+              </div>
+            )}
+          </div>
 
-                {/* Total */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '16px 0 0',
-                    borderTop: `2px solid ${colors.border}`,
-                  }}
-                >
-                  <span
+          {/* ─── COLUMNA DERECHA: Carrito ─── */}
+          <div>
+            <Card style={{ position: isMobile ? 'static' : 'sticky', top: '88px' }}>
+              <h3
+                style={{
+                  fontFamily: fonts.heading,
+                  fontWeight: 600,
+                  fontSize: '18px',
+                  color: colors.textPrimary,
+                  marginBottom: '16px',
+                }}
+              >
+                Tu pedido
+              </h3>
+
+              {clientes.length > 0 && (
+                <div style={{ marginBottom: '14px' }}>
+                  <label style={lbl}>Cliente</label>
+                  <select
+                    value={idClienteVenta}
+                    onChange={(e) => setIdClienteVenta(e.target.value)}
+                    style={{ ...selectStyle, padding: '10px 12px', fontSize: '14px' }}
+                  >
+                    {clientes.map((c) => (
+                      <option key={c.id_cliente} value={c.id_cliente}>
+                        {c.nombre_completo} ({c.num_documento})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {carrito.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 0' }}>
+                  <div style={{ fontSize: '48px', marginBottom: '12px' }}>🧺</div>
+                  <p
                     style={{
                       fontFamily: fonts.body,
-                      fontWeight: 700,
                       color: colors.textSecondary,
                       fontSize: '14px',
                     }}
                   >
-                    Total
-                  </span>
-                  <span
+                    Todavía está vacío
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div style={{ maxHeight: '340px', overflowY: 'auto', marginBottom: '16px' }}>
+                    {carrito.map((item) => (
+                      <CartRow
+                        key={item.id_producto}
+                        item={item}
+                        accent={ACCENT}
+                        onIncrease={() => increase(item.id_producto)}
+                        onDecrease={() => decrease(item.id_producto)}
+                      />
+                    ))}
+                  </div>
+
+                  {/* Total */}
+                  <div
                     style={{
-                      fontFamily: fonts.heading,
-                      fontWeight: 600,
-                      fontSize: '24px',
-                      color: ACCENT,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '16px 0 0',
+                      borderTop: `2px solid ${colors.border}`,
                     }}
                   >
-                    ${total.toLocaleString('es-CO')}
-                  </span>
-                </div>
+                    <span
+                      style={{
+                        fontFamily: fonts.body,
+                        fontWeight: 700,
+                        color: colors.textSecondary,
+                        fontSize: '14px',
+                      }}
+                    >
+                      Total
+                    </span>
+                    <span
+                      style={{
+                        fontFamily: fonts.heading,
+                        fontWeight: 600,
+                        fontSize: '24px',
+                        color: ACCENT,
+                      }}
+                    >
+                      ${total.toLocaleString('es-CO')}
+                    </span>
+                  </div>
 
-                <Button
-                  accent={ACCENT}
-                  fullWidth
-                  onClick={confirmarVenta}
-                  style={{ marginTop: '16px', fontSize: '16px' }}
-                >
-                  Confirmar venta ✨
-                </Button>
-              </>
-            )}
-          </Card>
+                  <Button
+                    accent={ACCENT}
+                    fullWidth
+                    onClick={confirmarVenta}
+                    style={{ marginTop: '16px', fontSize: '16px' }}
+                  >
+                    Confirmar venta ✨
+                  </Button>
+                </>
+              )}
+            </Card>
+          </div>
         </div>
-      </div>
+      ) : vista === 'clientes' ? (
+        <div className="animate-fadeInUp">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h2 style={{ fontFamily: fonts.heading, fontWeight: 600, fontSize: 20, color: colors.textPrimary, marginBottom: 2 }}>
+                👥 Clientes
+              </h2>
+              <p style={{ fontFamily: fonts.body, fontSize: 14, color: colors.textSecondary }}>
+                {clientes.length} cliente{clientes.length !== 1 ? 's' : ''} registrado{clientes.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+            <Button accent={ACCENT} onClick={() => setMostrarFormCli((v) => !v)}>
+              {mostrarFormCli ? 'Cancelar' : '+ Nuevo cliente'}
+            </Button>
+          </div>
+
+          {mostrarFormCli && (
+            <Card style={{ marginBottom: 24 }} className="animate-fadeInUp">
+              <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 16 }}>Crear cliente</h3>
+              <form onSubmit={crearCliente}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px,1fr))', gap: 12 }}>
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={lbl}>Tipo documento *</label>
+                    <select
+                      value={cli.tipo_documento}
+                      onChange={(e) => setCli({ ...cli, tipo_documento: e.target.value })}
+                      style={selectStyle}
+                    >
+                      {TIPOS_DOC.map((t) => (
+                        <option key={t} value={t}>{t}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <Input label="Número de documento *" accent={ACCENT} value={cli.num_documento} onChange={(e) => setCli({ ...cli, num_documento: e.target.value })} required />
+                  <Input label="Nombre completo *" accent={ACCENT} value={cli.nombre_completo} onChange={(e) => setCli({ ...cli, nombre_completo: e.target.value })} required />
+                  <Input label="Correo *" type="email" accent={ACCENT} value={cli.correo} onChange={(e) => setCli({ ...cli, correo: e.target.value })} required />
+                  <Input label="Teléfono *" accent={ACCENT} value={cli.telefono} onChange={(e) => setCli({ ...cli, telefono: e.target.value })} required />
+                </div>
+                <Button type="submit" accent={ACCENT} disabled={guardandoCli}>
+                  {guardandoCli ? 'Guardando…' : 'Guardar cliente'}
+                </Button>
+              </form>
+            </Card>
+          )}
+
+          {loading ? (
+            <Skeleton height="200px" />
+          ) : clientes.length ? (
+            <Table columns={colClientes} data={clientes} accent={ACCENT} />
+          ) : (
+            <Card><p style={{ color: colors.textSecondary }}>No hay clientes registrados.</p></Card>
+          )}
+        </div>
+      ) : (
+        <div className="animate-fadeInUp">
+          <Card style={{ marginBottom: 24 }}>
+            <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 6 }}>↩️ Crear solicitud de devolución</h3>
+            <p style={{ fontFamily: fonts.body, fontSize: 13, color: colors.textSecondary, marginBottom: 18 }}>
+              La devolución se crea en estado <strong>SOLICITADA</strong> y luego el cajero puede aprobarla.
+            </p>
+            <form onSubmit={crearDevolucion}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px,1fr))', gap: 12 }}>
+                {ventasList.length > 0 ? (
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={lbl}>Venta confirmada *</label>
+                    <select
+                      value={dev.id_venta}
+                      onChange={(e) => setDev({ ...dev, id_venta: e.target.value })}
+                      style={selectStyle}
+                      required
+                    >
+                      <option value="">— Seleccionar venta —</option>
+                      {ventasList
+                        .filter((v) => v.estado === 'CONFIRMADA')
+                        .map((v) => (
+                          <option key={v.id_venta} value={v.id_venta}>
+                            Venta #{v.id_venta} · ${Number(v.total_registrado || 0).toLocaleString('es-CO')}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                ) : (
+                  <Input
+                    label="ID de venta *"
+                    type="number"
+                    min="1"
+                    accent={ACCENT}
+                    placeholder="Ej: 30"
+                    value={dev.id_venta}
+                    onChange={(e) => setDev({ ...dev, id_venta: e.target.value })}
+                    required
+                  />
+                )}
+                <Input
+                  label="Motivo de devolución *"
+                  accent={ACCENT}
+                  placeholder="Ej: Producto defectuoso"
+                  value={dev.motivo}
+                  onChange={(e) => setDev({ ...dev, motivo: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div style={{ marginBottom: 16 }}>
+                <label style={lbl}>Productos a devolver</label>
+                {dev.items.map((it, idx) => (
+                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.2fr auto', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                    <select
+                      value={it.id_producto}
+                      onChange={(e) => actualizarItemDev(idx, 'id_producto', e.target.value)}
+                      style={selectStyle}
+                      required
+                    >
+                      <option value="">— Producto —</option>
+                      {productos.map((p) => (
+                        <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>
+                      ))}
+                    </select>
+                    <Input
+                      placeholder="Cant."
+                      type="number"
+                      min="1"
+                      accent={ACCENT}
+                      style={{ marginBottom: 0 }}
+                      value={it.cantidad}
+                      onChange={(e) => actualizarItemDev(idx, 'cantidad', e.target.value)}
+                      required
+                    />
+                    <select
+                      value={it.condicion_producto}
+                      onChange={(e) => actualizarItemDev(idx, 'condicion_producto', e.target.value)}
+                      style={selectStyle}
+                    >
+                      <option value="BUENO">BUENO</option>
+                      <option value="DAÑADO">DAÑADO</option>
+                    </select>
+                    {dev.items.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        accent={colors.error}
+                        onClick={() => setDev((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
+                        style={{ padding: '10px 14px' }}
+                      >
+                        −
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  accent={ACCENT}
+                  onClick={() => setDev((p) => ({ ...p, items: [...p.items, { id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }] }))}
+                  style={{ padding: '8px 16px', fontSize: 13 }}
+                >
+                  + Agregar producto
+                </Button>
+              </div>
+
+              <Button type="submit" accent={ACCENT} disabled={guardandoDev}>
+                {guardandoDev ? 'Enviando…' : 'Solicitar devolución'}
+              </Button>
+            </form>
+          </Card>
+
+          <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 12 }}>Devoluciones registradas</h3>
+          {devoluciones.length ? (
+            <Table columns={colDevoluciones} data={devoluciones} accent={ACCENT} />
+          ) : (
+            <Card><p style={{ color: colors.textSecondary }}>No hay devoluciones registradas.</p></Card>
+          )}
+        </div>
+      )}
 
       <Toast {...toast} />
     </PanelLayout>
   );
 }
+
+const lbl = {
+  fontFamily: fonts.body,
+  fontWeight: 700,
+  fontSize: 13,
+  color: colors.textSecondary,
+  textTransform: 'uppercase',
+  letterSpacing: '0.5px',
+  marginBottom: 6,
+  display: 'block',
+};
+
+const selectStyle = {
+  width: '100%',
+  padding: '14px 16px',
+  fontFamily: fonts.body,
+  fontSize: 15,
+  color: colors.textPrimary,
+  background: colors.card,
+  border: `2px solid ${colors.border}`,
+  borderRadius: radius.input,
+  outline: 'none',
+  cursor: 'pointer',
+};

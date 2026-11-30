@@ -156,6 +156,16 @@ const REPORTES = [
     desc: 'Vista ejecutiva integral: empleados, ventas, ingresos y devoluciones por sede',
     moneyKeys: ['ingresos'],
   },
+  {
+    id: 'transferencias-consolidado', emoji: '🔁', label: 'Reporte de transferencias',
+    grupo: 'reportes',
+    desc: 'Transferencias entre almacenes: enviado vs recibido e incidencias (FDW)',
+    moneyKeys: [],
+    badgeKeys: {
+      estado: { SOLICITADA: '#E08A00', DESPACHADA: '#4C6EF5', RECIBIDA: colors.success, ANULADA: colors.error },
+      estado_item: { INCIDENCIA: colors.error, OK: colors.success },
+    },
+  },
   // ── Alertas ───────────────────────────────────────────────────
   {
     id: 'alertas/productos-bajo-minimo', emoji: '🔴', label: 'Alerta: bajo stock',
