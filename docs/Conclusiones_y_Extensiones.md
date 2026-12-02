@@ -42,3 +42,25 @@
 - Añadir paginación, filtros y exportación de reportes a Excel o PDF, y gráficos para los indicadores del auditor.
 - Notificaciones de productos bajo el mínimo y de transferencias en tránsito, y un panel de gerencia con indicadores consolidados por sede.
 - Nuevos módulos de negocio: facturación electrónica, programa de fidelización de clientes y predicción de demanda a partir del historial de ventas.
+
+---
+
+## 3. Limitaciones
+1. **Consistencia eventual entre servicios:** al no haber transacciones ACID
+   entre bases distintas, una operación que cruza servicios (venta → stock) se
+   orquesta con llamadas HTTP; si una falla a mitad, puede requerir
+   compensación manual. No hay un mecanismo de saga completo.
+
+2. **Dependencia del plan gratuito:** en Render los servicios "duermen" tras
+   inactividad (cold start de ~30-60s) y Neon limita conexiones (errores 429
+   bajo carga). Es suficiente para demostración, no para producción real.
+
+3. **Reportes acoplados al FDW:** si cambia el host o las credenciales de un
+   servidor, hay que reconfigurar los foreign servers de db_reportes.
+
+4. **Integridad cruzada en la aplicación:** las referencias entre servicios
+   (ej. id_producto en una venta) dependen de que el backend valide; no hay FK
+   que lo garantice a nivel de base.
+
+5. **Cliente no autenticado:** el cliente es solo un registro; no inicia sesión.
+   Un portal de autoservicio para clientes queda fuera del alcance.
