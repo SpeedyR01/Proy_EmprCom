@@ -130,6 +130,17 @@ export default function Bodeguero() {
       return;
     }
 
+    const invOrigen = inventario.filter((i) => Number(i.id_almacen) === Number(transf.id_almacen_origen));
+    if (invOrigen.length > 0) {
+      for (const it of itemsValidos) {
+        const disp = Number(invOrigen.find((i) => Number(i.id_producto) === it.id_producto)?.existencia_actual || 0);
+        if (it.cantidad_enviada > disp) {
+          notify(`⚠️ Stock insuficiente en origen para ${nombreProducto(it.id_producto)} (disponible: ${disp})`, 'error');
+          return;
+        }
+      }
+    }
+
     setGuardandoRec(true);
     try {
       const { data } = await apiCompras.post('/compras/recepciones', {
@@ -179,6 +190,17 @@ export default function Bodeguero() {
     if (itemsValidos.length === 0) {
       notify('Agrega al menos un producto con cantidad válida', 'error');
       return;
+    }
+
+    const invOrigen = inventario.filter((i) => Number(i.id_almacen) === Number(transf.id_almacen_origen));
+    if (invOrigen.length > 0) {
+      for (const it of itemsValidos) {
+        const disp = Number(invOrigen.find((i) => Number(i.id_producto) === it.id_producto)?.existencia_actual || 0);
+        if (it.cantidad_enviada > disp) {
+          notify(`⚠️ Stock insuficiente en origen para ${nombreProducto(it.id_producto)} (disponible: ${disp})`, 'error');
+          return;
+        }
+      }
     }
 
     setGuardandoTransf(true);
@@ -544,7 +566,9 @@ export default function Bodeguero() {
                       >
                         <option value="">— Seleccionar origen —</option>
                         {almacenes.map((a) => (
-                          <option key={a.id_almacen} value={a.id_almacen}>{a.nombre}</option>
+                          <option key={a.id_almacen} value={a.id_almacen}>
+                            {a.nombre} ({nombreSede(a.id_sede)})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -558,7 +582,9 @@ export default function Bodeguero() {
                       >
                         <option value="">— Seleccionar destino —</option>
                         {almacenes.map((a) => (
-                          <option key={a.id_almacen} value={a.id_almacen}>{a.nombre}</option>
+                          <option key={a.id_almacen} value={a.id_almacen}>
+                            {a.nombre} ({nombreSede(a.id_sede)})
+                          </option>
                         ))}
                       </select>
                     </div>
@@ -570,6 +596,76 @@ export default function Bodeguero() {
                   </>
                 )}
               </div>
+
+              {/* Comparativa en vivo de stock en Origen vs Destino */}
+              {(transf.id_almacen_origen || transf.id_almacen_destino) && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14, marginBottom: 18 }}>
+                  {[
+                    { titulo: '📤 Disponible en Origen', idAlm: transf.id_almacen_origen, esOrigen: true },
+                    { titulo: '📥 Existencias en Destino', idAlm: transf.id_almacen_destino, esOrigen: false },
+                  ].map((panel) => {
+                    const rows = panel.idAlm
+                      ? inventario.filter((i) => Number(i.id_almacen) === Number(panel.idAlm))
+                      : [];
+                    return (
+                      <div
+                        key={panel.titulo}
+                        style={{
+                          background: colors.bg,
+                          border: `1.5px solid ${colors.border}`,
+                          borderRadius: 14,
+                          padding: '14px 16px',
+                        }}
+                      >
+                        <div style={{ fontFamily: fonts.heading, fontWeight: 600, fontSize: 14, color: colors.textPrimary, marginBottom: 4 }}>
+                          {panel.titulo}
+                        </div>
+                        <div style={{ fontFamily: fonts.body, fontSize: 12, color: colors.textSecondary, marginBottom: 10 }}>
+                          {panel.idAlm
+                            ? `${nombreAlmacen(panel.idAlm)} · ${nombreSede(sedeIdDeAlmacen(panel.idAlm))}`
+                            : 'Selecciona un almacén para ver su inventario'}
+                        </div>
+                        {panel.idAlm && (
+                          rows.length === 0 ? (
+                            <p style={{ fontFamily: fonts.body, fontSize: 13, color: colors.textSecondary }}>Sin productos registrados aquí.</p>
+                          ) : (
+                            <div style={{ maxHeight: 170, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                              {rows.map((r) => {
+                                const bajo = Number(r.existencia_actual) < Number(r.stock_minimo);
+                                return (
+                                  <div
+                                    key={`${r.id_almacen}-${r.id_producto}`}
+                                    style={{
+                                      display: 'flex',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      background: colors.card,
+                                      padding: '6px 10px',
+                                      borderRadius: 10,
+                                      fontSize: 13,
+                                      fontFamily: fonts.body,
+                                    }}
+                                  >
+                                    <span style={{ color: colors.textPrimary, fontWeight: 600 }}>
+                                      {nombreProducto(r.id_producto)}
+                                    </span>
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                      {bajo && <Badge color={colors.error} style={{ fontSize: 10, padding: '2px 7px' }}>Bajo mín.</Badge>}
+                                      <strong style={{ fontFamily: fonts.heading, color: Number(r.existencia_actual) > 0 ? ACCENT : colors.error }}>
+                                        {Number(r.existencia_actual)}
+                                      </strong>
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <div style={{ marginBottom: 16 }}>
                 <label style={lbl}>Productos a transferir</label>
@@ -583,9 +679,20 @@ export default function Bodeguero() {
                         required
                       >
                         <option value="">— Producto —</option>
-                        {productos.map((p) => (
-                          <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>
-                        ))}
+                        {productos.map((p) => {
+                          const disp = transf.id_almacen_origen
+                            ? inventario.find(
+                                (i) =>
+                                  Number(i.id_almacen) === Number(transf.id_almacen_origen) &&
+                                  Number(i.id_producto) === Number(p.id_producto)
+                              )?.existencia_actual
+                            : null;
+                          return (
+                            <option key={p.id_producto} value={p.id_producto}>
+                              {p.nombre}{transf.id_almacen_origen ? ` (Disp: ${disp ?? 0})` : ''}
+                            </option>
+                          );
+                        })}
                       </select>
                     ) : (
                       <Input
