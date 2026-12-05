@@ -560,13 +560,18 @@ export default function Bodeguero() {
                       <label style={lbl}>Almacén origen *</label>
                       <select
                         value={transf.id_almacen_origen}
-                        onChange={(e) =>
-                          setTransf({
-                            ...transf,
-                            id_almacen_origen: e.target.value,
+                        onChange={(e) => {
+                          const nuevoOrigen = e.target.value;
+                          setTransf((prev) => ({
+                            ...prev,
+                            id_almacen_origen: nuevoOrigen,
+                            id_almacen_destino:
+                              String(prev.id_almacen_destino) === String(nuevoOrigen)
+                                ? ''
+                                : prev.id_almacen_destino,
                             items: [{ id_producto: '', cantidad_enviada: '' }],
-                          })
-                        }
+                          }));
+                        }}
                         style={selectStyle}
                         required
                       >
@@ -587,11 +592,13 @@ export default function Bodeguero() {
                         required
                       >
                         <option value="">— Seleccionar destino —</option>
-                        {almacenes.map((a) => (
-                          <option key={a.id_almacen} value={a.id_almacen}>
-                            {a.nombre} ({nombreSede(a.id_sede)})
-                          </option>
-                        ))}
+                        {almacenes
+                          .filter((a) => String(a.id_almacen) !== String(transf.id_almacen_origen))
+                          .map((a) => (
+                            <option key={a.id_almacen} value={a.id_almacen}>
+                              {a.nombre} ({nombreSede(a.id_sede)})
+                            </option>
+                          ))}
                       </select>
                     </div>
                   </>

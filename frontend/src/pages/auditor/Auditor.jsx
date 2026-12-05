@@ -32,6 +32,13 @@ function renderCelda(valor) {
    COMPONENTE DE TABLA GENÉRICA (autocolumnas desde los datos)
    ════════════════════════════════════════════════════════════════ */
 function TablaGenerica({ data, accentColor = ACCENT, moneyKeys = [], badgeKeys = {} }) {
+  const [busqueda, setBusqueda] = useState('');
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    setBusqueda('');
+  }, [data]);
+
   if (!data || data.length === 0) {
     return (
       <Card style={{ textAlign: 'center', padding: '40px' }}>
@@ -42,68 +49,142 @@ function TablaGenerica({ data, accentColor = ACCENT, moneyKeys = [], badgeKeys =
   }
 
   const keys = Object.keys(data[0]);
+  const q = busqueda.trim().toLowerCase();
+  const filtrados = !q
+    ? data
+    : data.filter((row) =>
+        keys.some((k) => {
+          const val = row[k];
+          if (val == null) return false;
+          return String(val).toLowerCase().includes(q);
+        })
+      );
 
   return (
-    <div style={{ overflowX: 'auto', borderRadius: radius.card, border: `1px solid ${colors.border}` }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: fonts.body, fontSize: '13px' }}>
-        <thead>
-          <tr>
-            {keys.map(k => (
-              <th key={k} style={{
-                textAlign: 'left', padding: '12px 14px',
-                fontWeight: 700, fontSize: '11px', textTransform: 'uppercase',
-                letterSpacing: '0.6px', color: colors.textSecondary,
-                borderBottom: `2px solid ${colors.border}`, background: `${accentColor}08`,
-                whiteSpace: 'nowrap',
-              }}>
-                {k.replace(/_/g, ' ')}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((row, i) => (
-            <tr key={i}
-              style={{ borderBottom: i < data.length - 1 ? `1px solid ${colors.border}` : 'none' }}
-              onMouseEnter={e => e.currentTarget.style.background = `${accentColor}06`}
-              onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+    <div>
+      {/* Barra de búsqueda */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginBottom: '12px', flexWrap: 'wrap' }}>
+        <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}>
+          <span style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', fontSize: '14px', pointerEvents: 'none' }}>
+            🔍
+          </span>
+          <input
+            type="text"
+            value={busqueda}
+            onChange={(e) => setBusqueda(e.target.value)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            placeholder="Buscar en el reporte..."
+            style={{
+              width: '100%',
+              padding: '10px 36px 10px 38px',
+              fontFamily: fonts.body,
+              fontSize: '14px',
+              color: colors.textPrimary,
+              background: colors.card,
+              border: `2px solid ${focused ? accentColor : colors.border}`,
+              borderRadius: radius.input,
+              outline: 'none',
+              transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+              boxShadow: focused ? `0 0 0 4px ${accentColor}18` : 'none',
+            }}
+          />
+          {busqueda && (
+            <button
+              type="button"
+              onClick={() => setBusqueda('')}
+              aria-label="Limpiar búsqueda"
+              style={{
+                position: 'absolute',
+                right: '10px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                border: 'none',
+                background: 'transparent',
+                color: colors.textSecondary,
+                cursor: 'pointer',
+                fontSize: '14px',
+                fontWeight: 700,
+                padding: '2px 6px',
+              }}
             >
-              {keys.map(k => {
-                const v = row[k];
-                // ¿Es columna de dinero?
-                const esMoney = moneyKeys.includes(k);
-                // ¿Es columna con badge de estado?
-                const badgeCfg = badgeKeys[k];
-                // ¿Es columna de veredicto/anomalía?
-                const esAnomalia = k === 'veredicto' || k === 'veredicto_auditoria' || k === 'categoria_riesgo';
+              ✕
+            </button>
+          )}
+        </div>
+        {q && (
+          <span style={{ fontFamily: fonts.body, fontSize: '13px', color: colors.textSecondary, fontWeight: 700 }}>
+            {filtrados.length} de {data.length} resultado{filtrados.length !== 1 ? 's' : ''}
+          </span>
+        )}
+      </div>
 
-                let contenido;
-                if (esMoney && v != null) {
-                  contenido = (
-                    <span style={{ fontFamily: fonts.heading, fontWeight: 600, color: accentColor }}>
-                      ${Number(v).toLocaleString('es-CO')}
-                    </span>
-                  );
-                } else if (badgeCfg && v) {
-                  const color = badgeCfg[v] || colors.textSecondary;
-                  contenido = <Badge color={color}>{v}</Badge>;
-                } else if (esAnomalia && v) {
-                  const isAnomaly = String(v).startsWith('ANOMALIA') || String(v) === 'Riesgo Alto';
-                  contenido = <Badge color={isAnomaly ? colors.error : colors.success}>{v}</Badge>;
-                } else {
-                  contenido = renderCelda(v);
-                }
-
-                return (
-                  <td key={k} style={{ padding: '10px 14px', color: colors.textPrimary, verticalAlign: 'middle' }}>
-                    {contenido}
-                  </td>
-                );
-              })}
+      <div style={{ overflowX: 'auto', borderRadius: radius.card, border: `1px solid ${colors.border}` }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: fonts.body, fontSize: '13px' }}>
+          <thead>
+            <tr>
+              {keys.map(k => (
+                <th key={k} style={{
+                  textAlign: 'left', padding: '12px 14px',
+                  fontWeight: 700, fontSize: '11px', textTransform: 'uppercase',
+                  letterSpacing: '0.6px', color: colors.textSecondary,
+                  borderBottom: `2px solid ${colors.border}`, background: `${accentColor}08`,
+                  whiteSpace: 'nowrap',
+                }}>
+                  {k.replace(/_/g, ' ')}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filtrados.length === 0 ? (
+              <tr>
+                <td colSpan={keys.length} style={{ padding: '28px 16px', textAlign: 'center', color: colors.textSecondary }}>
+                  No se encontraron resultados para "{busqueda}".
+                </td>
+              </tr>
+            ) : (
+              filtrados.map((row, i) => (
+                <tr key={i}
+                  style={{ borderBottom: i < filtrados.length - 1 ? `1px solid ${colors.border}` : 'none' }}
+                  onMouseEnter={e => e.currentTarget.style.background = `${accentColor}06`}
+                  onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+                >
+                  {keys.map(k => {
+                    const v = row[k];
+                    const esMoney = moneyKeys.includes(k);
+                    const badgeCfg = badgeKeys[k];
+                    const esAnomalia = k === 'veredicto' || k === 'veredicto_auditoria' || k === 'categoria_riesgo';
+
+                    let contenido;
+                    if (esMoney && v != null) {
+                      contenido = (
+                        <span style={{ fontFamily: fonts.heading, fontWeight: 600, color: accentColor }}>
+                          ${Number(v).toLocaleString('es-CO')}
+                        </span>
+                      );
+                    } else if (badgeCfg && v) {
+                      const color = badgeCfg[v] || colors.textSecondary;
+                      contenido = <Badge color={color}>{v}</Badge>;
+                    } else if (esAnomalia && v) {
+                      const isAnomaly = String(v).startsWith('ANOMALIA') || String(v) === 'Riesgo Alto';
+                      contenido = <Badge color={isAnomaly ? colors.error : colors.success}>{v}</Badge>;
+                    } else {
+                      contenido = renderCelda(v);
+                    }
+
+                    return (
+                      <td key={k} style={{ padding: '10px 14px', color: colors.textPrimary, verticalAlign: 'middle' }}>
+                        {contenido}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

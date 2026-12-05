@@ -436,68 +436,186 @@ export function Toast({ message, type = 'success', visible }) {
 }
 
 /* ════════════════════════════════════════════════
-   TABLA
+   TABLA (con búsqueda integrada)
    ════════════════════════════════════════════════ */
-export function Table({ columns, data, accent = '#6C5CE7' }) {
+function extractText(node) {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(extractText).join(' ');
+  if (React.isValidElement(node) && node.props) return extractText(node.props.children);
+  return '';
+}
+
+export function Table({ columns, data, accent = '#6C5CE7', searchable = true, searchPlaceholder = 'Buscar en la tabla...' }) {
+  const [busqueda, setBusqueda] = React.useState('');
+  const [focused, setFocused] = React.useState(false);
+
+  const q = busqueda.trim().toLowerCase();
+  const filtrados = !q
+    ? data
+    : data.filter((row, i) => {
+        const raw = Object.values(row || {})
+          .map((v) => (v == null ? '' : String(v)))
+          .join(' ');
+        const rendered = columns
+          .map((col) => (col.render ? extractText(col.render(row, i)) : ''))
+          .join(' ');
+        return `${raw} ${rendered}`.toLowerCase().includes(q);
+      });
+
   return (
-    <div style={{ overflowX: 'auto', borderRadius: radius.card, border: `1px solid ${colors.border}` }}>
-      <table
-        style={{
-          width: '100%',
-          borderCollapse: 'collapse',
-          fontFamily: fonts.body,
-          fontSize: '14px',
-        }}
-      >
-        <thead>
-          <tr>
-            {columns.map((col) => (
-              <th
-                key={col.key}
+    <div>
+      {searchable && data.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            marginBottom: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '420px' }}>
+            <span
+              style={{
+                position: 'absolute',
+                left: '14px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                fontSize: '14px',
+                pointerEvents: 'none',
+              }}
+            >
+              🔍
+            </span>
+            <input
+              type="text"
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              placeholder={searchPlaceholder}
+              style={{
+                width: '100%',
+                padding: '10px 36px 10px 38px',
+                fontFamily: fonts.body,
+                fontSize: '14px',
+                color: colors.textPrimary,
+                background: colors.card,
+                border: `2px solid ${focused ? accent : colors.border}`,
+                borderRadius: radius.input,
+                outline: 'none',
+                transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
+                boxShadow: focused ? `0 0 0 4px ${accent}18` : 'none',
+              }}
+            />
+            {busqueda && (
+              <button
+                type="button"
+                onClick={() => setBusqueda('')}
+                aria-label="Limpiar búsqueda"
                 style={{
-                  textAlign: 'left',
-                  padding: '14px 16px',
-                  fontWeight: 700,
-                  fontSize: '11px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.8px',
+                  position: 'absolute',
+                  right: '10px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  border: 'none',
+                  background: 'transparent',
                   color: colors.textSecondary,
-                  borderBottom: `2px solid ${colors.border}`,
-                  background: `${accent}08`,
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  padding: '2px 6px',
                 }}
               >
-                {col.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {data.map((row, i) => (
-            <tr
-              key={i}
-              style={{
-                borderBottom: i < data.length - 1 ? `1px solid ${colors.border}` : 'none',
-                transition: 'background 0.15s ease',
-              }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = `${accent}06`)}
-              onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
+                ✕
+              </button>
+            )}
+          </div>
+          {q && (
+            <span style={{ fontFamily: fonts.body, fontSize: '13px', color: colors.textSecondary, fontWeight: 700 }}>
+              {filtrados.length} de {data.length} resultado{filtrados.length !== 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+      )}
+
+      <div style={{ overflowX: 'auto', borderRadius: radius.card, border: `1px solid ${colors.border}` }}>
+        <table
+          style={{
+            width: '100%',
+            borderCollapse: 'collapse',
+            fontFamily: fonts.body,
+            fontSize: '14px',
+          }}
+        >
+          <thead>
+            <tr>
               {columns.map((col) => (
-                <td
+                <th
                   key={col.key}
                   style={{
-                    padding: '12px 16px',
-                    color: colors.textPrimary,
-                    fontWeight: col.bold ? 700 : 400,
+                    textAlign: 'left',
+                    padding: '14px 16px',
+                    fontWeight: 700,
+                    fontSize: '11px',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.8px',
+                    color: colors.textSecondary,
+                    borderBottom: `2px solid ${colors.border}`,
+                    background: `${accent}08`,
                   }}
                 >
-                  {col.render ? col.render(row, i) : row[col.key]}
-                </td>
+                  {col.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filtrados.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={columns.length}
+                  style={{
+                    padding: '28px 16px',
+                    textAlign: 'center',
+                    color: colors.textSecondary,
+                    fontFamily: fonts.body,
+                  }}
+                >
+                  No se encontraron resultados para "{busqueda}".
+                </td>
+              </tr>
+            ) : (
+              filtrados.map((row, i) => (
+                <tr
+                  key={i}
+                  style={{
+                    borderBottom: i < filtrados.length - 1 ? `1px solid ${colors.border}` : 'none',
+                    transition: 'background 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.background = `${accent}06`)}
+                  onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                >
+                  {columns.map((col) => (
+                    <td
+                      key={col.key}
+                      style={{
+                        padding: '12px 16px',
+                        color: colors.textPrimary,
+                        fontWeight: col.bold ? 700 : 400,
+                      }}
+                    >
+                      {col.render ? col.render(row, i) : row[col.key]}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
