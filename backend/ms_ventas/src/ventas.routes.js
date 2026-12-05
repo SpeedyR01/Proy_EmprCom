@@ -28,6 +28,19 @@ router.get("/devoluciones", async (_req, res) => {
     res.json(q.rows);
 });
 
+// Detalle de productos vendidos en una venta (para devoluciones)
+router.get("/:id/detalle", async (req, res) => {
+    const q = await pool.query(
+        `SELECT dp.id_producto, dp.cantidad, dp.precio_unitario
+         FROM ventas.ventas v
+         JOIN ventas.detalle_pedido dp ON dp.id_pedido = v.id_pedido
+         WHERE v.id_venta = $1
+         ORDER BY dp.id_producto`,
+        [req.params.id]
+    );
+    res.json(q.rows);
+});
+
 // Crear pedido + detalle + total (vendedor)
 router.post("/pedidos", requireRole("VENDEDOR", "ADMINISTRADOR"), async (req, res) => {
     const { id_sede, id_almacen, id_cliente, id_empleado, items } = req.body || {};

@@ -54,10 +54,11 @@ export default function Vendedor() {
 
   // Form nueva devolución
   const [guardandoDev, setGuardandoDev] = useState(false);
+  const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [dev, setDev] = useState({
     id_venta: '',
     motivo: '',
-    items: [{ id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }],
+    items: [],
   });
 
   const showToast = (message, type = 'success') => {
@@ -204,6 +205,32 @@ export default function Vendedor() {
   };
 
   /* ─── Crear devolución ─── */
+  const nombreProducto = (id) =>
+    productos.find((p) => Number(p.id_producto) === Number(id))?.nombre || `Producto #${id}`;
+
+  const seleccionarVentaDev = async (idVenta) => {
+    setDev((prev) => ({ ...prev, id_venta: idVenta, items: [] }));
+    if (!idVenta) return;
+    setCargandoDetalle(true);
+    try {
+      const { data } = await apiVentas.get(`/ventas/${idVenta}/detalle`);
+      setDev((prev) => ({
+        ...prev,
+        items: data.map((it) => ({
+          id_producto: it.id_producto,
+          maxCantidad: Number(it.cantidad),
+          cantidad: String(Number(it.cantidad)),
+          condicion_producto: 'BUENO',
+          incluir: true,
+        })),
+      }));
+    } catch {
+      showToast('❌ No se pudo cargar el detalle de esa venta', 'error');
+    } finally {
+      setCargandoDetalle(false);
+    }
+  };
+
   const actualizarItemDev = (idx, key, val) => {
     setDev((prev) => ({
       ...prev,
@@ -218,7 +245,7 @@ export default function Vendedor() {
       return;
     }
     const itemsValidos = dev.items
-      .filter((it) => it.id_producto && Number(it.cantidad) > 0)
+      .filter((it) => it.incluir && Number(it.cantidad) > 0)
       .map((it) => ({
         id_producto: Number(it.id_producto),
         cantidad: Number(it.cantidad),
@@ -226,7 +253,7 @@ export default function Vendedor() {
       }));
 
     if (itemsValidos.length === 0) {
-      showToast('Agrega al menos un producto con cantidad válida', 'error');
+      showToast('Selecciona al menos un producto con cantidad válida para devolver', 'error');
       return;
     }
 
@@ -238,11 +265,7 @@ export default function Vendedor() {
         items: itemsValidos,
       });
       showToast(`✅ Devolución #${data.id_devolucion} solicitada`, 'success');
-      setDev({
-        id_venta: '',
-        motivo: '',
-        items: [{ id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }],
-      });
+      setDev({ id_venta: '', motivo: '', items: [] });
       cargar();
     } catch (err) {
       showToast('❌ ' + (err.response?.data?.error || 'Error al crear devolución'), 'error');
@@ -570,7 +593,7 @@ export default function Vendedor() {
                     <label style={lbl}>Venta confirmada *</label>
                     <select
                       value={dev.id_venta}
-                      onChange={(e) => setDev({ ...dev, id_venta: e.target.value })}
+                      onChange={(e) => seleccionarVentaDev(e.target.value)}
                       style={selectStyle}
                       required
                     >
@@ -592,7 +615,7 @@ export default function Vendedor() {
                     accent={ACCENT}
                     placeholder="Ej: 30"
                     value={dev.id_venta}
-                    onChange={(e) => setDev({ ...dev, id_venta: e.target.value })}
+                    onChange={(e) => seleccionarVentaDev(e.target.value)}
                     required
                   />
                 )}
@@ -607,60 +630,71 @@ export default function Vendedor() {
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <label style={lbl}>Productos a devolver</label>
-                {dev.items.map((it, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.2fr auto', gap: 10, marginBottom: 10, alignItems: 'center' }}>
-                    <select
-                      value={it.id_producto}
-                      onChange={(e) => actualizarItemDev(idx, 'id_producto', e.target.value)}
-                      style={selectStyle}
-                      required
+                <label style={lbl}>Productos de la venta</label>
+                {!dev.id_venta ? (
+                  <p style={{ fontFamily: fonts.body, fontSize: 13, color: colors.textSecondary }}>
+                    Selecciona una venta confirmada para cargar automáticamente sus productos.
+                  </p>
+                ) : cargandoDetalle ? (
+                  <Skeleton height="64px" />
+                ) : dev.items.length === 0 ? (
+                  <p style={{ fontFamily: fonts.body, fontSize: 13, color: colors.error }}>
+                    No se encontraron productos para esta venta.
+                  </p>
+                ) : (
+                  dev.items.map((it, idx) => (
+                    <div
+                      key={it.id_producto}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'auto 2fr 1fr 1.2fr',
+                        gap: 10,
+                        marginBottom: 10,
+                        alignItems: 'center',
+                        background: colors.bg,
+                        padding: '10px 12px',
+                        borderRadius: 12,
+                        opacity: it.incluir ? 1 : 0.55,
+                      }}
                     >
-                      <option value="">— Producto —</option>
-                      {productos.map((p) => (
-                        <option key={p.id_producto} value={p.id_producto}>{p.nombre}</option>
-                      ))}
-                    </select>
-                    <Input
-                      placeholder="Cant."
-                      type="number"
-                      min="1"
-                      accent={ACCENT}
-                      style={{ marginBottom: 0 }}
-                      value={it.cantidad}
-                      onChange={(e) => actualizarItemDev(idx, 'cantidad', e.target.value)}
-                      required
-                    />
-                    <select
-                      value={it.condicion_producto}
-                      onChange={(e) => actualizarItemDev(idx, 'condicion_producto', e.target.value)}
-                      style={selectStyle}
-                    >
-                      <option value="BUENO">BUENO</option>
-                      <option value="DAÑADO">DAÑADO</option>
-                    </select>
-                    {dev.items.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        accent={colors.error}
-                        onClick={() => setDev((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
-                        style={{ padding: '10px 14px' }}
+                      <input
+                        type="checkbox"
+                        checked={it.incluir}
+                        onChange={(e) => actualizarItemDev(idx, 'incluir', e.target.checked)}
+                        style={{ width: 18, height: 18, accentColor: ACCENT, cursor: 'pointer' }}
+                      />
+                      <div>
+                        <div style={{ fontFamily: fonts.body, fontWeight: 700, fontSize: 14, color: colors.textPrimary }}>
+                          {nombreProducto(it.id_producto)}
+                        </div>
+                        <div style={{ fontFamily: fonts.body, fontSize: 12, color: colors.textSecondary }}>
+                          Vendido: {it.maxCantidad}
+                        </div>
+                      </div>
+                      <Input
+                        placeholder="Cant."
+                        type="number"
+                        min="1"
+                        max={it.maxCantidad}
+                        disabled={!it.incluir}
+                        accent={ACCENT}
+                        style={{ marginBottom: 0 }}
+                        value={it.cantidad}
+                        onChange={(e) => actualizarItemDev(idx, 'cantidad', e.target.value)}
+                        required={it.incluir}
+                      />
+                      <select
+                        value={it.condicion_producto}
+                        disabled={!it.incluir}
+                        onChange={(e) => actualizarItemDev(idx, 'condicion_producto', e.target.value)}
+                        style={selectStyle}
                       >
-                        −
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  accent={ACCENT}
-                  onClick={() => setDev((p) => ({ ...p, items: [...p.items, { id_producto: '', cantidad: '1', condicion_producto: 'BUENO' }] }))}
-                  style={{ padding: '8px 16px', fontSize: 13 }}
-                >
-                  + Agregar producto
-                </Button>
+                        <option value="BUENO">BUENO</option>
+                        <option value="DAÑADO">DAÑADO</option>
+                      </select>
+                    </div>
+                  ))
+                )}
               </div>
 
               <Button type="submit" accent={ACCENT} disabled={guardandoDev}>
