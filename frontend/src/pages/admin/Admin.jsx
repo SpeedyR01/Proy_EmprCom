@@ -6,7 +6,19 @@ import PanelLayout from '../../components/PanelLayout';
 import { Card, Button, Input, Badge, Table, Toast } from '../../components/ui';
 
 const ACCENT = roles.ADMINISTRADOR.accent;
-const PRODUCT_EMOJIS = ['🧴', '👟', '📱', '🎧', '🧢', '🕶️', '💡', '📒', '🖊️', '🎒', '⌚', '📦'];
+const ICONOS = [
+  [/taladro/i, '🔧'],
+  [/pulidora/i, '⚙️'],
+  [/martillo/i, '🔨'],
+  [/destornillador/i, '🪛'],
+  [/tornillo/i, '🔩'],
+  [/anclaje/i, '🧱'],
+  [/pintura/i, '🪣'],
+  [/esmalte/i, '🖌️'],
+  [/casco/i, '⛑️'],
+  [/guante/i, '🧤'],
+];
+const iconoDe = (nombre = '') => (ICONOS.find(([re]) => re.test(nombre)) || [null, '📦'])[1];
 
 /* ─── Constantes de roles del sistema ─── */
 const ROLES_SISTEMA = [
@@ -193,7 +205,7 @@ function SeccionCatalogo({ showToast }) {
   };
 
   const columnas = [
-    { key: 'emoji', label: '', render: (_, i) => <span style={{ fontSize: '20px' }}>{PRODUCT_EMOJIS[i % PRODUCT_EMOJIS.length]}</span> },
+    { key: 'emoji', label: '', render: (p) => <span style={{ fontSize: '20px' }}>{iconoDe(p.nombre)}</span> },
     { key: 'sku',         label: 'SKU' },
     { key: 'nombre',      label: 'Producto', bold: true },
     { key: 'unidad_medida', label: 'Unidad' },
