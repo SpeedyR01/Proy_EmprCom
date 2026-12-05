@@ -560,7 +560,13 @@ export default function Bodeguero() {
                       <label style={lbl}>Almacén origen *</label>
                       <select
                         value={transf.id_almacen_origen}
-                        onChange={(e) => setTransf({ ...transf, id_almacen_origen: e.target.value })}
+                        onChange={(e) =>
+                          setTransf({
+                            ...transf,
+                            id_almacen_origen: e.target.value,
+                            items: [{ id_producto: '', cantidad_enviada: '' }],
+                          })
+                        }
                         style={selectStyle}
                         required
                       >
@@ -669,65 +675,86 @@ export default function Bodeguero() {
 
               <div style={{ marginBottom: 16 }}>
                 <label style={lbl}>Productos a transferir</label>
-                {transf.items.map((it, idx) => (
-                  <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 10, marginBottom: 10, alignItems: 'center' }}>
-                    {productos.length > 0 ? (
-                      <select
-                        value={it.id_producto}
-                        onChange={(e) => actualizarItemTransf(idx, 'id_producto', e.target.value)}
-                        style={selectStyle}
-                        required
-                      >
-                        <option value="">— Producto —</option>
-                        {productos.map((p) => {
-                          const disp = transf.id_almacen_origen
-                            ? inventario.find(
-                                (i) =>
-                                  Number(i.id_almacen) === Number(transf.id_almacen_origen) &&
-                                  Number(i.id_producto) === Number(p.id_producto)
-                              )?.existencia_actual
-                            : null;
-                          return (
-                            <option key={p.id_producto} value={p.id_producto}>
-                              {p.nombre}{transf.id_almacen_origen ? ` (Disp: ${disp ?? 0})` : ''}
+                {(() => {
+                  const invOrigen = transf.id_almacen_origen
+                    ? inventario.filter(
+                        (i) =>
+                          Number(i.id_almacen) === Number(transf.id_almacen_origen) &&
+                          Number(i.existencia_actual) > 0
+                      )
+                    : [];
+                  const productosDisponibles = transf.id_almacen_origen
+                    ? invOrigen.map((i) => ({
+                        id_producto: i.id_producto,
+                        nombre: nombreProducto(i.id_producto),
+                        disp: Number(i.existencia_actual),
+                      }))
+                    : [];
+
+                  return transf.items.map((it, idx) => {
+                    const selProd = productosDisponibles.find(
+                      (p) => Number(p.id_producto) === Number(it.id_producto)
+                    );
+                    return (
+                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '2fr 1fr auto', gap: 10, marginBottom: 10, alignItems: 'center' }}>
+                        {productos.length > 0 ? (
+                          <select
+                            value={it.id_producto}
+                            disabled={!transf.id_almacen_origen || productosDisponibles.length === 0}
+                            onChange={(e) => actualizarItemTransf(idx, 'id_producto', e.target.value)}
+                            style={selectStyle}
+                            required
+                          >
+                            <option value="">
+                              {!transf.id_almacen_origen
+                                ? '— Selecciona almacén origen primero —'
+                                : productosDisponibles.length === 0
+                                  ? '— Sin productos con stock en origen —'
+                                  : '— Producto disponible —'}
                             </option>
-                          );
-                        })}
-                      </select>
-                    ) : (
-                      <Input
-                        placeholder="ID Producto"
-                        type="number"
-                        accent={ACCENT}
-                        style={{ marginBottom: 0 }}
-                        value={it.id_producto}
-                        onChange={(e) => actualizarItemTransf(idx, 'id_producto', e.target.value)}
-                        required
-                      />
-                    )}
-                    <Input
-                      placeholder="Cantidad"
-                      type="number"
-                      min="1"
-                      accent={ACCENT}
-                      style={{ marginBottom: 0 }}
-                      value={it.cantidad_enviada}
-                      onChange={(e) => actualizarItemTransf(idx, 'cantidad_enviada', e.target.value)}
-                      required
-                    />
-                    {transf.items.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        accent={colors.error}
-                        onClick={() => setTransf((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
-                        style={{ padding: '10px 14px' }}
-                      >
-                        −
-                      </Button>
-                    )}
-                  </div>
-                ))}
+                            {productosDisponibles.map((p) => (
+                              <option key={p.id_producto} value={p.id_producto}>
+                                {p.nombre} (Disp: {p.disp})
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <Input
+                            placeholder="ID Producto"
+                            type="number"
+                            accent={ACCENT}
+                            style={{ marginBottom: 0 }}
+                            value={it.id_producto}
+                            onChange={(e) => actualizarItemTransf(idx, 'id_producto', e.target.value)}
+                            required
+                          />
+                        )}
+                        <Input
+                          placeholder="Cantidad"
+                          type="number"
+                          min="1"
+                          max={selProd ? selProd.disp : undefined}
+                          accent={ACCENT}
+                          style={{ marginBottom: 0 }}
+                          value={it.cantidad_enviada}
+                          onChange={(e) => actualizarItemTransf(idx, 'cantidad_enviada', e.target.value)}
+                          required
+                        />
+                        {transf.items.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            accent={colors.error}
+                            onClick={() => setTransf((p) => ({ ...p, items: p.items.filter((_, i) => i !== idx) }))}
+                            style={{ padding: '10px 14px' }}
+                          >
+                            −
+                          </Button>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
                 <Button
                   type="button"
                   variant="outline"
