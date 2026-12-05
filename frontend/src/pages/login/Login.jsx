@@ -38,16 +38,18 @@ export default function Login() {
       <div style={styles.bgGradient1} />
       <div style={styles.bgGradient2} />
 
+      {/* Encabezado llamativo de la empresa (fuera del login) */}
+      <div style={styles.heroBrand} className="animate-fadeInUp">
+        <div style={styles.heroTitleRow}>
+          <span style={styles.heroIcon}>🏗️</span>
+          <span style={styles.heroTitle}>BOB CONSTRUCTOR</span>
+        </div>
+        <div style={styles.heroAccentBar} />
+        <span style={styles.heroSub}>Ferretería &amp; Gestión Comercial</span>
+      </div>
+
       {/* Tarjeta de login */}
       <form onSubmit={entrar} style={styles.card} className="animate-fadeInUp">
-        {/* Marca de la empresa */}
-        <div style={styles.brandWrap}>
-          <span style={styles.brandPill}>
-            <span style={{ fontSize: '18px' }}>🏗️</span>
-            <span style={styles.brandText}>BOB CONSTRUCTOR</span>
-          </span>
-        </div>
-
         {/* Mascota */}
         <div className="animate-bounce" style={styles.mascot}>
           🛍️
@@ -103,12 +105,60 @@ const styles = {
   wrapper: {
     minHeight: '100vh',
     display: 'flex',
+    flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     background: colors.bg,
     position: 'relative',
     overflow: 'hidden',
-    padding: '24px',
+    padding: '32px 24px',
+    gap: '24px',
+  },
+  heroBrand: {
+    position: 'relative',
+    zIndex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+  },
+  heroTitleRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '14px',
+    flexWrap: 'wrap',
+  },
+  heroIcon: {
+    fontSize: 'clamp(36px, 5vw, 50px)',
+    lineHeight: 1,
+    filter: 'drop-shadow(0 6px 12px rgba(224,138,0,0.22))',
+  },
+  heroTitle: {
+    fontFamily: fonts.heading,
+    fontWeight: 700,
+    fontSize: 'clamp(34px, 5.5vw, 54px)',
+    letterSpacing: '1.5px',
+    lineHeight: 1.05,
+    background: 'linear-gradient(135deg, #FF7A59 0%, #E08A00 55%, #6C5CE7 100%)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent',
+    filter: 'drop-shadow(0 4px 14px rgba(255,122,89,0.18))',
+  },
+  heroAccentBar: {
+    width: '96px',
+    height: '5px',
+    borderRadius: '999px',
+    background: 'linear-gradient(90deg, #FF7A59 0%, #E08A00 100%)',
+    margin: '10px 0 10px',
+  },
+  heroSub: {
+    fontFamily: fonts.body,
+    fontWeight: 800,
+    fontSize: '13px',
+    textTransform: 'uppercase',
+    letterSpacing: '2px',
+    color: colors.textSecondary,
   },
   bgGradient1: {
     position: 'absolute',
@@ -136,31 +186,9 @@ const styles = {
     background: colors.card,
     borderRadius: radius.login,
     boxShadow: '0 12px 48px rgba(43,35,64,0.10)',
-    padding: '40px 40px 36px',
+    padding: '44px 40px 36px',
     width: '100%',
     maxWidth: '420px',
-  },
-  brandWrap: {
-    display: 'flex',
-    justifyContent: 'center',
-    marginBottom: '18px',
-  },
-  brandPill: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '7px 18px',
-    borderRadius: '999px',
-    background: 'linear-gradient(135deg, #FFF4E8 0%, #FFEAD5 100%)',
-    border: '2px solid #F6D8BC',
-    boxShadow: '0 4px 12px rgba(224,138,0,0.10)',
-  },
-  brandText: {
-    fontFamily: fonts.heading,
-    fontWeight: 700,
-    fontSize: '15px',
-    letterSpacing: '0.8px',
-    color: '#C76A00',
   },
   mascot: {
     fontSize: '64px',
