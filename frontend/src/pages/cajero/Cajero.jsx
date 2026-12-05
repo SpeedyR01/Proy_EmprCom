@@ -15,7 +15,6 @@ const COLOR_ESTADO_DEV = {
 
 export default function Cajero() {
   const [vista, setVista] = useState('pagos'); // 'pagos' | 'devoluciones'
-  const [pedidos, setPedidos] = useState([]);
   const [ventasList, setVentasList] = useState([]);
   const [devoluciones, setDevoluciones] = useState([]);
   const [productos, setProductos] = useState([]);
@@ -24,6 +23,7 @@ export default function Cajero() {
 
   // Form de pago
   const [pago, setPago] = useState({ id_venta: '', valor: '', medio_pago: 'EFECTIVO' });
+  const [registrandoPago, setRegistrandoPago] = useState(false);
 
   // Form crear devolución
   const [guardandoDev, setGuardandoDev] = useState(false);
@@ -43,13 +43,11 @@ export default function Cajero() {
   const cargar = useCallback(() => {
     setLoading(true);
     Promise.all([
-      apiVentas.get('/ventas/pedidos').then((r) => r.data).catch(() => []),
       apiVentas.get('/ventas').then((r) => r.data).catch(() => []),
       apiVentas.get('/ventas/devoluciones').then((r) => r.data).catch(() => []),
       apiCatalogo.get('/catalogo/productos').then((r) => r.data).catch(() => []),
     ])
-      .then(([ped, vts, devs, prods]) => {
-        setPedidos(ped);
+      .then(([vts, devs, prods]) => {
         setVentasList(vts);
         setDevoluciones(devs);
         setProductos(prods);
@@ -59,9 +57,25 @@ export default function Cajero() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  const ventasPendientes = ventasList.filter(
+    (v) => v.estado === 'CONFIRMADA' && Number(v.saldo_pendiente ?? v.total_registrado) > 0
+  );
+
+  const seleccionarVentaPago = (idVenta) => {
+    const v = ventasPendientes.find((x) => String(x.id_venta) === String(idVenta));
+    const monto = v ? Number(v.saldo_pendiente ?? v.total_registrado ?? 0) : '';
+    setPago((prev) => ({
+      ...prev,
+      id_venta: idVenta,
+      valor: monto !== '' ? String(monto) : '',
+    }));
+  };
+
   /* ── Registrar pago ── */
   const registrarPago = async (e) => {
     e.preventDefault();
+    if (!pago.id_venta || !pago.valor) return;
+    setRegistrandoPago(true);
     try {
       const { data } = await apiVentas.post('/ventas/pagos', {
         id_venta: Number(pago.id_venta),
@@ -73,6 +87,8 @@ export default function Cajero() {
       cargar();
     } catch (err) {
       notify('❌ ' + (err.response?.data?.error || 'Error al registrar pago'), 'error');
+    } finally {
+      setRegistrandoPago(false);
     }
   };
 
@@ -160,14 +176,37 @@ export default function Cajero() {
     }
   };
 
-  const colPedidos = [
-    { key: 'id_pedido', label: '# Pedido', bold: true },
+  const colPendientes = [
+    { key: 'id_venta', label: '# Venta', bold: true },
+    { key: 'id_pedido', label: '# Pedido' },
     { key: 'id_cliente', label: 'Cliente' },
-    { key: 'estado', label: 'Estado', render: (r) => <Badge color={ACCENT}>{r.estado}</Badge> },
     {
       key: 'total_registrado',
-      label: 'Total',
-      render: (r) => <span style={{ fontFamily: fonts.heading, fontWeight: 600, color: ACCENT }}>${Number(r.total_registrado).toLocaleString('es-CO')}</span>,
+      label: 'Total venta',
+      render: (r) => `$${Number(r.total_registrado || 0).toLocaleString('es-CO')}`,
+    },
+    {
+      key: 'saldo_pendiente',
+      label: 'Por cobrar',
+      render: (r) => (
+        <span style={{ fontFamily: fonts.heading, fontWeight: 600, color: ACCENT }}>
+          ${Number(r.saldo_pendiente ?? r.total_registrado ?? 0).toLocaleString('es-CO')}
+        </span>
+      ),
+    },
+    {
+      key: 'accion',
+      label: 'Acción',
+      render: (r) => (
+        <Button
+          variant={String(pago.id_venta) === String(r.id_venta) ? 'small' : 'outline'}
+          accent={ACCENT}
+          onClick={() => seleccionarVentaPago(String(r.id_venta))}
+          style={{ padding: '6px 12px', fontSize: '12px' }}
+        >
+          {String(pago.id_venta) === String(r.id_venta) ? 'Seleccionada' : '💵 Cobrar'}
+        </Button>
+      ),
     },
   ];
 
@@ -220,50 +259,79 @@ export default function Cajero() {
       {vista === 'pagos' ? (
         <>
           <Card style={{ marginBottom: 24 }}>
-            <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 16 }}>Registrar pago</h3>
-            <form onSubmit={registrarPago}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px,1fr))', gap: 12 }}>
-                {ventasList.length > 0 ? (
+            <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 6 }}>💵 Registrar pago</h3>
+            <p style={{ fontFamily: fonts.body, fontSize: 13, color: colors.textSecondary, marginBottom: 16 }}>
+              Solo aparecen las ventas confirmadas con saldo pendiente. El valor se carga automáticamente según la venta.
+            </p>
+            {loading ? (
+              <Skeleton height="90px" />
+            ) : ventasPendientes.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+                <div style={{ fontSize: 36, marginBottom: 8 }}>🎉</div>
+                <p style={{ fontFamily: fonts.body, fontWeight: 700, color: colors.textPrimary, margin: 0 }}>
+                  ¡Al día! No hay ventas pendientes de pago.
+                </p>
+              </div>
+            ) : (
+              <form onSubmit={registrarPago}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px,1fr))', gap: 12, alignItems: 'start' }}>
                   <div style={{ marginBottom: 16 }}>
-                    <label style={lbl}>Venta *</label>
+                    <label style={lbl}>Venta pendiente *</label>
                     <select
                       value={pago.id_venta}
-                      onChange={(e) => setPago({ ...pago, id_venta: e.target.value })}
+                      onChange={(e) => seleccionarVentaPago(e.target.value)}
                       style={selectStyle}
                       required
                     >
                       <option value="">— Seleccionar venta —</option>
-                      {ventasList
-                        .filter((v) => v.estado === 'CONFIRMADA')
-                        .map((v) => (
-                          <option key={v.id_venta} value={v.id_venta}>
-                            Venta #{v.id_venta} · ${Number(v.total_registrado || 0).toLocaleString('es-CO')}
-                          </option>
-                        ))}
+                      {ventasPendientes.map((v) => (
+                        <option key={v.id_venta} value={v.id_venta}>
+                          Venta #{v.id_venta} · ${Number(v.saldo_pendiente ?? v.total_registrado ?? 0).toLocaleString('es-CO')}
+                        </option>
+                      ))}
                     </select>
                   </div>
-                ) : (
-                  <Input label="ID Venta" type="number" accent={ACCENT} value={pago.id_venta} onChange={(e) => setPago({ ...pago, id_venta: e.target.value })} required />
-                )}
-                <Input label="Valor" type="number" min="1" accent={ACCENT} value={pago.valor} onChange={(e) => setPago({ ...pago, valor: e.target.value })} required />
-                <div style={{ marginBottom: 16 }}>
-                  <label style={lbl}>MEDIO DE PAGO</label>
-                  <select value={pago.medio_pago} onChange={(e) => setPago({ ...pago, medio_pago: e.target.value })} style={selectStyle}>
-                    <option value="EFECTIVO">EFECTIVO</option>
-                    <option value="TARJETA">TARJETA</option>
-                    <option value="TRANSFERENCIA">TRANSFERENCIA</option>
-                    <option value="OTRO">OTRO</option>
-                  </select>
+
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={lbl}>Valor a cobrar</label>
+                    <div
+                      style={{
+                        ...selectStyle,
+                        background: colors.bg,
+                        fontFamily: fonts.heading,
+                        fontWeight: 600,
+                        fontSize: 18,
+                        color: pago.valor ? ACCENT : colors.textSecondary,
+                        cursor: 'default',
+                      }}
+                    >
+                      {pago.valor ? `$${Number(pago.valor).toLocaleString('es-CO')}` : 'Selecciona una venta'}
+                    </div>
+                  </div>
+
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={lbl}>MEDIO DE PAGO</label>
+                    <select value={pago.medio_pago} onChange={(e) => setPago({ ...pago, medio_pago: e.target.value })} style={selectStyle}>
+                      <option value="EFECTIVO">EFECTIVO</option>
+                      <option value="TARJETA">TARJETA</option>
+                      <option value="TRANSFERENCIA">TRANSFERENCIA</option>
+                      <option value="OTRO">OTRO</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
-              <Button type="submit" accent={ACCENT}>Registrar pago</Button>
-            </form>
+                <Button type="submit" accent={ACCENT} disabled={!pago.id_venta || registrandoPago}>
+                  {registrandoPago ? 'Registrando…' : 'Registrar pago'}
+                </Button>
+              </form>
+            )}
           </Card>
 
-          <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 12 }}>Pedidos</h3>
+          <h3 style={{ fontFamily: fonts.heading, color: colors.textPrimary, marginBottom: 12 }}>
+            Ventas pendientes de cobro ({ventasPendientes.length})
+          </h3>
           {loading ? <Skeleton height="200px" />
-            : pedidos.length ? <Table columns={colPedidos} data={pedidos} accent={ACCENT} />
-              : <Card><p style={{ color: colors.textSecondary }}>No hay pedidos.</p></Card>}
+            : ventasPendientes.length ? <Table columns={colPendientes} data={ventasPendientes} accent={ACCENT} />
+              : <Card><p style={{ color: colors.textSecondary }}>No hay ventas pendientes por cobrar.</p></Card>}
         </>
       ) : (
         <div className="animate-fadeInUp">

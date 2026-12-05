@@ -10,13 +10,18 @@ router.get("/pedidos", async (_req, res) => {
     res.json(q.rows);
 });
 
-// Listar ventas confirmadas (para devoluciones / pagos)
+// Listar ventas confirmadas (con saldo pendiente para pagos/devoluciones)
 router.get("/", async (_req, res) => {
     const q = await pool.query(
         `SELECT v.id_venta, v.id_pedido, v.fecha_venta, v.estado,
-                pv.id_cliente, pv.id_sede, pv.total_registrado
+                pv.id_cliente, pv.id_sede, pv.total_registrado,
+                COALESCE(SUM(pg.valor), 0) AS total_pagado,
+                (pv.total_registrado - COALESCE(SUM(pg.valor), 0)) AS saldo_pendiente
          FROM ventas.ventas v
          JOIN ventas.pedidos_venta pv ON pv.id_pedido = v.id_pedido
+         LEFT JOIN ventas.pagos pg ON pg.id_venta = v.id_venta AND pg.estado = 'APROBADO'
+         GROUP BY v.id_venta, v.id_pedido, v.fecha_venta, v.estado,
+                  pv.id_cliente, pv.id_sede, pv.total_registrado
          ORDER BY v.id_venta DESC`
     );
     res.json(q.rows);
