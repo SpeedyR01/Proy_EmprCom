@@ -27,6 +27,8 @@ export default function Bodeguero() {
   const [ordenes, setOrdenes] = useState([]);
   const [transferencias, setTransferencias] = useState([]);
   const [almacenes, setAlmacenes] = useState([]);
+  const [sedes, setSedes] = useState([]);
+  const [sedeFiltro, setSedeFiltro] = useState(''); // '' = Todas
   const [productos, setProductos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ visible: false, message: '', type: 'success' });
@@ -63,13 +65,15 @@ export default function Bodeguero() {
       apiCompras.get('/compras/ordenes').then((r) => r.data).catch(() => []),
       apiTransferencias.get('/transferencias').then((r) => r.data).catch(() => []),
       apiCatalogo.get('/catalogo/almacenes').then((r) => r.data).catch(() => []),
+      apiCatalogo.get('/catalogo/sedes').then((r) => r.data).catch(() => []),
       apiCatalogo.get('/catalogo/productos').then((r) => r.data).catch(() => []),
     ])
-      .then(([inv, ord, tr, alm, prod]) => {
+      .then(([inv, ord, tr, alm, sed, prod]) => {
         setInventario(inv);
         setOrdenes(ord);
         setTransferencias(tr);
         setAlmacenes(alm);
+        setSedes(sed);
         setProductos(prod);
       })
       .finally(() => setLoading(false));
@@ -78,6 +82,8 @@ export default function Bodeguero() {
   useEffect(() => { cargar(); }, [cargar]);
 
   const nombreAlmacen = (id) => almacenes.find((a) => Number(a.id_almacen) === Number(id))?.nombre || `Almacén #${id}`;
+  const sedeIdDeAlmacen = (idAlmacen) => almacenes.find((a) => Number(a.id_almacen) === Number(idAlmacen))?.id_sede;
+  const nombreSede = (idSede) => sedes.find((s) => Number(s.id_sede) === Number(idSede))?.nombre || (idSede ? `Sede #${idSede}` : '—');
   const nombreProducto = (id) => productos.find((p) => Number(p.id_producto) === Number(id))?.nombre || `Producto #${id}`;
 
   /* ── 1. Movimiento de inventario ── */
@@ -209,9 +215,14 @@ export default function Bodeguero() {
     }
   };
 
-  const bajoMinimo = inventario.filter((i) => Number(i.existencia_actual) < Number(i.stock_minimo));
+  const inventarioFiltrado = sedeFiltro
+    ? inventario.filter((i) => Number(sedeIdDeAlmacen(i.id_almacen)) === Number(sedeFiltro))
+    : inventario;
+
+  const bajoMinimo = inventarioFiltrado.filter((i) => Number(i.existencia_actual) < Number(i.stock_minimo));
 
   const colInventario = [
+    { key: 'sede', label: 'Sede', render: (r) => nombreSede(sedeIdDeAlmacen(r.id_almacen)) },
     { key: 'id_almacen', label: 'Almacén', bold: true, render: (r) => nombreAlmacen(r.id_almacen) },
     { key: 'id_producto', label: 'Producto', render: (r) => nombreProducto(r.id_producto) },
     {
@@ -345,18 +356,50 @@ export default function Bodeguero() {
             </form>
           </Card>
 
-          <Card style={{ marginBottom: 24, display: 'flex', alignItems: 'center', gap: 16 }}>
-            <div style={iconBox}>⚠️</div>
-            <div>
-              <div style={{ fontFamily: fonts.heading, fontWeight: 600, fontSize: 28, color: bajoMinimo.length ? colors.error : ACCENT }}>
-                {bajoMinimo.length}
+          <Card style={{ marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div style={iconBox}>⚠️</div>
+              <div>
+                <div style={{ fontFamily: fonts.heading, fontWeight: 600, fontSize: 28, color: bajoMinimo.length ? colors.error : ACCENT }}>
+                  {bajoMinimo.length}
+                </div>
+                <div style={{ color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14 }}>
+                  productos bajo mínimo {sedeFiltro ? `en ${nombreSede(sedeFiltro)}` : '(todas las sedes)'}
+                </div>
               </div>
-              <div style={{ color: colors.textSecondary, fontFamily: fonts.body, fontSize: 14 }}>productos bajo mínimo</div>
             </div>
+
+            {/* Filtro por sede */}
+            {sedes.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span style={{ fontFamily: fonts.body, fontWeight: 700, fontSize: 12, color: colors.textSecondary, textTransform: 'uppercase' }}>
+                  Filtrar sede:
+                </span>
+                <Button
+                  variant={sedeFiltro === '' ? 'small' : 'outline'}
+                  accent={ACCENT}
+                  onClick={() => setSedeFiltro('')}
+                  style={{ padding: '6px 14px', fontSize: 12 }}
+                >
+                  Todas
+                </Button>
+                {sedes.map((s) => (
+                  <Button
+                    key={s.id_sede}
+                    variant={String(sedeFiltro) === String(s.id_sede) ? 'small' : 'outline'}
+                    accent={ACCENT}
+                    onClick={() => setSedeFiltro(String(s.id_sede))}
+                    style={{ padding: '6px 14px', fontSize: 12 }}
+                  >
+                    {s.nombre}
+                  </Button>
+                ))}
+              </div>
+            )}
           </Card>
 
-          {inventario.length ? <Table columns={colInventario} data={inventario} accent={ACCENT} />
-            : <Card><p style={{ color: colors.textSecondary }}>No hay existencias registradas.</p></Card>}
+          {inventarioFiltrado.length ? <Table columns={colInventario} data={inventarioFiltrado} accent={ACCENT} />
+            : <Card><p style={{ color: colors.textSecondary }}>No hay existencias registradas{sedeFiltro ? ` en ${nombreSede(sedeFiltro)}` : ''}.</p></Card>}
         </>
       ) : vista === 'recepciones' ? (
         <>
