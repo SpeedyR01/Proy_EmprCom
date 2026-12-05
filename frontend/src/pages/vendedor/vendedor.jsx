@@ -6,7 +6,19 @@ import PanelLayout from '../../components/PanelLayout';
 import { ProductCard, CartRow, Button, Card, Input, Badge, Table, Toast, Skeleton } from '../../components/ui';
 
 const ACCENT = roles.VENDEDOR.accent;
-const PRODUCT_EMOJIS = ['🧴', '👟', '📱', '🎧', '🧢', '🕶️', '💡', '📒', '🖊️', '🎒', '⌚', '🧤', '🧦', '🎮', '🖥️', '📦'];
+const ICONOS = [
+  [/taladro/i, '🔧'],
+  [/pulidora/i, '⚙️'],
+  [/martillo/i, '🔨'],
+  [/destornillador/i, '🪛'],
+  [/tornillo/i, '🔩'],
+  [/anclaje/i, '🧱'],
+  [/pintura/i, '🪣'],
+  [/esmalte/i, '🖌️'],
+  [/casco/i, '⛑️'],
+  [/guante/i, '🧤'],
+];
+const iconoDe = (nombre = '') => (ICONOS.find(([re]) => re.test(nombre)) || [null, '📦'])[1];
 const TIPOS_DOC = ['CC', 'NIT', 'CE', 'PAS'];
 const COLOR_ESTADO_DEV = {
   SOLICITADA: '#E08A00',
@@ -54,7 +66,7 @@ export default function Vendedor() {
     Promise.all([
       apiCatalogo
         .get('/catalogo/productos')
-        .then((r) => r.data.map((p, i) => ({ ...p, emoji: PRODUCT_EMOJIS[i % PRODUCT_EMOJIS.length] })))
+         .then((r) => r.data.map((p) => ({ ...p, emoji: iconoDe(p.nombre) })))
         .catch(() => [
           { id_producto: 1, nombre: 'Auriculares BT', precio_lista: 89900, emoji: '🎧' },
           { id_producto: 2, nombre: 'Termo Acero', precio_lista: 45000, emoji: '🧴' },
