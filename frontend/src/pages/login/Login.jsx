@@ -40,6 +40,14 @@ export default function Login() {
 
       {/* Tarjeta de login */}
       <form onSubmit={entrar} style={styles.card} className="animate-fadeInUp">
+        {/* Marca de la empresa */}
+        <div style={styles.brandWrap}>
+          <span style={styles.brandPill}>
+            <span style={{ fontSize: '18px' }}>🏗️</span>
+            <span style={styles.brandText}>BOB CONSTRUCTOR</span>
+          </span>
+        </div>
+
         {/* Mascota */}
         <div className="animate-bounce" style={styles.mascot}>
           🛍️
@@ -128,9 +136,31 @@ const styles = {
     background: colors.card,
     borderRadius: radius.login,
     boxShadow: '0 12px 48px rgba(43,35,64,0.10)',
-    padding: '48px 40px 36px',
+    padding: '40px 40px 36px',
     width: '100%',
     maxWidth: '420px',
+  },
+  brandWrap: {
+    display: 'flex',
+    justifyContent: 'center',
+    marginBottom: '18px',
+  },
+  brandPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '7px 18px',
+    borderRadius: '999px',
+    background: 'linear-gradient(135deg, #FFF4E8 0%, #FFEAD5 100%)',
+    border: '2px solid #F6D8BC',
+    boxShadow: '0 4px 12px rgba(224,138,0,0.10)',
+  },
+  brandText: {
+    fontFamily: fonts.heading,
+    fontWeight: 700,
+    fontSize: '15px',
+    letterSpacing: '0.8px',
+    color: '#C76A00',
   },
   mascot: {
     fontSize: '64px',

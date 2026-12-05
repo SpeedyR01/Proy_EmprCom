@@ -35,18 +35,47 @@ export default function PanelLayout({ rol, children }) {
           boxShadow: '0 2px 12px rgba(43,35,64,0.04)',
         }}
       >
-        {/* Izquierda: insignia + nombre de rol */}
+        {/* Izquierda: marca + insignia + nombre de rol */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <div
             style={{
-              width: '42px',
-              height: '42px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '6px 14px',
+              borderRadius: '14px',
+              background: 'linear-gradient(135deg, #FFF4E8 0%, #FFEAD5 100%)',
+              border: '1.5px solid #F6D8BC',
+            }}
+          >
+            <span style={{ fontSize: '18px' }}>🏗️</span>
+            <span
+              style={{
+                fontFamily: fonts.heading,
+                fontWeight: 700,
+                fontSize: '14px',
+                letterSpacing: '0.6px',
+                color: '#C76A00',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              BOB CONSTRUCTOR
+            </span>
+          </div>
+
+          <div style={{ width: '1px', height: '28px', background: colors.border }} />
+
+          <div
+            style={{
+              width: '40px',
+              height: '40px',
               borderRadius: '12px',
               background: `${r.accent}18`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontSize: '22px',
+              fontSize: '21px',
+              flexShrink: 0,
             }}
           >
             {r.mascot}
