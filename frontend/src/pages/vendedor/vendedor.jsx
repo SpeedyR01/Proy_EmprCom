@@ -1,6 +1,6 @@
 /* ─── PANEL VENDEDOR — Vender · Clientes · Devoluciones ─── */
 import React, { useEffect, useState, useCallback } from 'react';
-import { apiCatalogo, apiVentas } from '../../api';
+import { apiCatalogo, apiVentas, apiInventarios } from '../../api';
 import { colors, roles, fonts, radius, shadow } from '../../theme';
 import PanelLayout from '../../components/PanelLayout';
 import { ProductCard, CartRow, Button, Card, Input, Badge, Table, Toast, Skeleton } from '../../components/ui';
@@ -29,6 +29,10 @@ const COLOR_ESTADO_DEV = {
 export default function Vendedor() {
   const [vista, setVista] = useState('vender'); // 'vender' | 'clientes' | 'devoluciones'
   const [productos, setProductos] = useState([]);
+  const [inventario, setInventario] = useState([]);
+  const [inventarioCargado, setInventarioCargado] = useState(false);
+  const [almacenes, setAlmacenes] = useState([]);
+  const [idAlmacen, setIdAlmacen] = useState('1');
   const [clientes, setClientes] = useState([]);
   const [ventasList, setVentasList] = useState([]);
   const [devoluciones, setDevoluciones] = useState([]);
@@ -66,22 +70,33 @@ export default function Vendedor() {
     Promise.all([
       apiCatalogo
         .get('/catalogo/productos')
-         .then((r) => r.data.map((p) => ({ ...p, emoji: iconoDe(p.nombre) })))
+        .then((r) => r.data.map((p) => ({ ...p, emoji: iconoDe(p.nombre) })))
         .catch(() => [
           { id_producto: 1, nombre: 'Auriculares BT', precio_lista: 89900, emoji: '🎧' },
           { id_producto: 2, nombre: 'Termo Acero', precio_lista: 45000, emoji: '🧴' },
           { id_producto: 3, nombre: 'Mochila Urban', precio_lista: 120000, emoji: '🎒' },
         ]),
       apiCatalogo.get('/catalogo/clientes').then((r) => r.data).catch(() => []),
+      apiCatalogo.get('/catalogo/almacenes').then((r) => r.data).catch(() => []),
+      apiInventarios
+        .get('/inventarios')
+        .then((r) => ({ ok: true, data: r.data }))
+        .catch(() => ({ ok: false, data: [] })),
       apiVentas.get('/ventas').then((r) => r.data).catch(() => []),
       apiVentas.get('/ventas/devoluciones').then((r) => r.data).catch(() => []),
     ])
-      .then(([prods, clis, vts, devs]) => {
+      .then(([prods, clis, alms, invRes, vts, devs]) => {
         setProductos(prods);
         setClientes(clis);
         if (clis.length > 0 && !clis.some((c) => String(c.id_cliente) === String(idClienteVenta))) {
           setIdClienteVenta(String(clis[0].id_cliente));
         }
+        setAlmacenes(alms);
+        if (alms.length > 0 && !alms.some((a) => String(a.id_almacen) === String(idAlmacen))) {
+          setIdAlmacen(String(alms[0].id_almacen));
+        }
+        setInventario(invRes.data);
+        setInventarioCargado(invRes.ok);
         setVentasList(vts);
         setDevoluciones(devs);
       })
@@ -90,8 +105,26 @@ export default function Vendedor() {
 
   useEffect(() => { cargar(); }, [cargar]);
 
+  /* ─── Stock del producto en el almacén seleccionado ─── */
+  const getStockInfo = (idProducto) => {
+    if (!inventarioCargado) return { stock: null, stockMinimo: 5 };
+    const fila = inventario.find(
+      (i) => Number(i.id_almacen) === Number(idAlmacen) && Number(i.id_producto) === Number(idProducto)
+    );
+    return {
+      stock: fila ? Number(fila.existencia_actual) : 0,
+      stockMinimo: fila ? Number(fila.stock_minimo) : 5,
+    };
+  };
+
   /* ─── Carrito ─── */
   const addToCart = (product) => {
+    const { stock } = getStockInfo(product.id_producto);
+    const actual = carrito.find((i) => i.id_producto === product.id_producto)?.cantidad || 0;
+    if (stock !== null && actual + 1 > stock) {
+      showToast(`⚠️ Stock insuficiente para ${product.nombre} (disponible: ${stock})`, 'error');
+      return;
+    }
     setCarrito((prev) => {
       const existing = prev.find((i) => i.id_producto === product.id_producto);
       if (existing) {
@@ -104,6 +137,12 @@ export default function Vendedor() {
   };
 
   const increase = (id) => {
+    const { stock } = getStockInfo(id);
+    const item = carrito.find((i) => i.id_producto === id);
+    if (stock !== null && item && item.cantidad + 1 > stock) {
+      showToast(`⚠️ Solo hay ${stock} unidades disponibles`, 'error');
+      return;
+    }
     setCarrito((prev) =>
       prev.map((i) => (i.id_producto === id ? { ...i, cantidad: i.cantidad + 1 } : i))
     );
@@ -128,9 +167,10 @@ export default function Vendedor() {
         precio_unitario: i.precio_unitario,
       }));
 
+      const almObj = almacenes.find((a) => String(a.id_almacen) === String(idAlmacen));
       const { data: pedido } = await apiVentas.post('/ventas/pedidos', {
-        id_sede: 1,
-        id_almacen: 1,
+        id_sede: almObj?.id_sede || 1,
+        id_almacen: Number(idAlmacen) || 1,
         id_cliente: Number(idClienteVenta) || 1,
         id_empleado: 4,
         items,
@@ -270,17 +310,40 @@ export default function Vendedor() {
         >
           {/* ─── COLUMNA IZQUIERDA: Catálogo ─── */}
           <div>
-            <h2
-              style={{
-                fontFamily: fonts.heading,
-                fontWeight: 600,
-                fontSize: '22px',
-                color: colors.textPrimary,
-                marginBottom: '20px',
-              }}
-            >
-              🛒 Catálogo
-            </h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '20px' }}>
+              <h2
+                style={{
+                  fontFamily: fonts.heading,
+                  fontWeight: 600,
+                  fontSize: '22px',
+                  color: colors.textPrimary,
+                  margin: 0,
+                }}
+              >
+                🛒 Catálogo
+              </h2>
+              {almacenes.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontFamily: fonts.body, fontWeight: 700, fontSize: '12px', color: colors.textSecondary, textTransform: 'uppercase' }}>
+                    Almacén:
+                  </span>
+                  <select
+                    value={idAlmacen}
+                    onChange={(e) => {
+                      setIdAlmacen(e.target.value);
+                      setCarrito([]);
+                    }}
+                    style={{ ...selectStyle, width: 'auto', padding: '8px 12px', fontSize: '13px' }}
+                  >
+                    {almacenes.map((a) => (
+                      <option key={a.id_almacen} value={a.id_almacen}>
+                        {a.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
 
             {loading ? (
               <div
@@ -317,9 +380,21 @@ export default function Vendedor() {
                   gap: '16px',
                 }}
               >
-                {productos.map((p) => (
-                  <ProductCard key={p.id_producto} product={p} accent={ACCENT} onAdd={addToCart} />
-                ))}
+                {productos.map((p) => {
+                  const { stock, stockMinimo } = getStockInfo(p.id_producto);
+                  const enCarrito = carrito.find((i) => i.id_producto === p.id_producto)?.cantidad || 0;
+                  return (
+                    <ProductCard
+                      key={p.id_producto}
+                      product={p}
+                      accent={ACCENT}
+                      onAdd={addToCart}
+                      stock={stock}
+                      stockMinimo={stockMinimo}
+                      enCarrito={enCarrito}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>

@@ -197,8 +197,14 @@ export function Card({
 /* ════════════════════════════════════════════════
    TARJETA DE PRODUCTO
    ════════════════════════════════════════════════ */
-export function ProductCard({ product, accent = '#FF7A59', onAdd }) {
+export function ProductCard({ product, accent = '#FF7A59', onAdd, stock, stockMinimo = 5, enCarrito = 0 }) {
   const [hovered, setHovered] = React.useState(false);
+  const tieneStockInfo = stock !== undefined && stock !== null;
+  const agotado = tieneStockInfo && Number(stock) <= 0;
+  const limiteAlcanzado = tieneStockInfo && !agotado && enCarrito >= Number(stock);
+  const bajo = tieneStockInfo && !agotado && Number(stock) <= Number(stockMinimo);
+
+  const stockColor = agotado ? colors.error : bajo ? '#E08A00' : colors.success;
 
   return (
     <div
@@ -207,13 +213,14 @@ export function ProductCard({ product, accent = '#FF7A59', onAdd }) {
       style={{
         background: colors.card,
         borderRadius: radius.card,
-        boxShadow: hovered ? shadow.hover : shadow.card,
-        border: `2px solid ${hovered ? accent : 'transparent'}`,
+        boxShadow: hovered && !agotado ? shadow.hover : shadow.card,
+        border: `2px solid ${hovered && !agotado ? accent : 'transparent'}`,
         overflow: 'hidden',
         transition: 'all 0.25s ease',
-        transform: hovered ? 'translateY(-4px)' : 'translateY(0)',
+        transform: hovered && !agotado ? 'translateY(-4px)' : 'translateY(0)',
         display: 'flex',
         flexDirection: 'column',
+        opacity: agotado ? 0.68 : 1,
       }}
     >
       {/* Imagen/emoji */}
@@ -226,9 +233,30 @@ export function ProductCard({ product, accent = '#FF7A59', onAdd }) {
           justifyContent: 'center',
           fontSize: '48px',
           minHeight: '120px',
+          position: 'relative',
         }}
       >
         {product.emoji || '📦'}
+        {tieneStockInfo && (
+          <span
+            style={{
+              position: 'absolute',
+              top: '10px',
+              right: '10px',
+              fontFamily: fonts.body,
+              fontWeight: 800,
+              fontSize: '11px',
+              padding: '3px 10px',
+              borderRadius: '20px',
+              background: '#fff',
+              color: stockColor,
+              border: `1.5px solid ${stockColor}40`,
+              boxShadow: '0 2px 6px rgba(43,35,64,0.06)',
+            }}
+          >
+            {agotado ? 'Sin stock' : `Stock: ${Number(stock)}`}
+          </span>
+        )}
       </div>
       {/* Info */}
       <div style={{ padding: '16px', flex: 1, display: 'flex', flexDirection: 'column' }}>
@@ -248,7 +276,7 @@ export function ProductCard({ product, accent = '#FF7A59', onAdd }) {
             fontFamily: fonts.heading,
             fontWeight: 600,
             fontSize: '20px',
-            color: accent,
+            color: agotado ? colors.textSecondary : accent,
             marginBottom: '12px',
           }}
         >
@@ -257,10 +285,11 @@ export function ProductCard({ product, accent = '#FF7A59', onAdd }) {
         <Button
           accent={accent}
           variant="small"
+          disabled={agotado || limiteAlcanzado}
           onClick={() => onAdd(product)}
           style={{ marginTop: 'auto', width: '100%' }}
         >
-          + Agregar
+          {agotado ? 'Sin stock' : limiteAlcanzado ? 'Máx. en carrito' : '+ Agregar'}
         </Button>
       </div>
     </div>
