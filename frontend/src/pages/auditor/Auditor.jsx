@@ -145,10 +145,11 @@ const REPORTES = [
     badgeKeys: { categoria_riesgo: { 'Riesgo Alto': colors.error, 'Pendiente Normal': '#E08A00', 'Pagado': colors.success } },
   },
   {
-    id: 'devoluciones-por-sede', emoji: '↩️', label: 'Devoluciones por motivo',
+    id: 'devoluciones-por-motivo', emoji: '↩️', label: 'Devoluciones por motivo',
     grupo: 'reportes',
     desc: 'Devoluciones agrupadas por sede, motivo y condición del producto',
     moneyKeys: [],
+    badgeKeys: { condicion_producto: { BUENO: colors.success, 'DAÑADO': colors.error } },
   },
   {
     id: 'resumen-por-sede', emoji: '🏢', label: 'Resumen por sede',

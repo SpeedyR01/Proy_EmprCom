@@ -119,6 +119,29 @@ router.get("/alertas/devoluciones-anomalas", async (_req, res) => {
     }
 });
 
+// Reporte: devoluciones por motivo, sede y condición (D14)
+router.get("/devoluciones-por-motivo", async (_req, res) => {
+    try {
+        const q = await pool.query(
+            `SELECT s.nombre AS sede,
+                    d.motivo,
+                    dd.condicion_producto,
+                    COUNT(*) AS num_devoluciones,
+                    SUM(dd.cantidad) AS unidades_devueltas
+             FROM reportes.devoluciones d
+             JOIN reportes.detalle_devolucion dd ON dd.id_devolucion = d.id_devolucion
+             JOIN reportes.ventas v         ON v.id_venta = d.id_venta
+             JOIN reportes.pedidos_venta pv ON pv.id_pedido = v.id_pedido
+             JOIN reportes.sedes s          ON s.id_sede = pv.id_sede
+             GROUP BY s.nombre, d.motivo, dd.condicion_producto
+             ORDER BY unidades_devueltas DESC`
+        );
+        res.json(q.rows);
+    } catch (e) {
+        res.status(500).json({ error: e.message });
+    }
+});
+
 // Reporte: transferencias entre almacenes con incidencias (D18)
 router.get("/transferencias-consolidado", async (_req, res) => {
     try {
